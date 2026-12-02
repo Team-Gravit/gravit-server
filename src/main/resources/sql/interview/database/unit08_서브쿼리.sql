@@ -2,13 +2,14 @@
 -- Chapter: 데이터베이스 (Chapter ID: 4)
 -- Topic: DATABASE
 -- Source: gravit-interview-contents-generator/output/2026-09-23/cs-database-unit08 (note_commit 4d6a66c)
+-- Updated: gravit-interview-contents-generator/output/2026-11-12-rework/cs-database-unit08 (note_commit 4d6a66c) ids output/2026-11-12-rework/applied-2026-12-02/ids/49/question-ids.json 241
 
 -- 면접 질문 생성
 INSERT INTO interview_question (id, topic, unit_id, difficulty, is_active, content, model_answer, audio_key)
 VALUES
 (241, 'DATABASE', 49, 'HARD', true,
- 'SELECT 절에 스칼라 서브쿼리를 써서 ''평균급여'' 컬럼을 만든 다음, 메인쿼리의 WHERE 절에서 그 평균급여 컬럼을 조건으로 다시 참조하려 했더니 사용할 수 없었습니다. 서브쿼리와 메인쿼리 사이에서 어느 방향의 컬럼 참조가 가능하고 어느 방향이 불가능한지를 두 쿼리의 실행 순서와 함께 설명하고, 같은 조건을 어떤 형태로 다시 작성해야 하는지 말씀해 주세요.',
- '서브쿼리는 다른 쿼리 내부에 포함된 SELECT 문이고, 실행 순서는 서브쿼리가 먼저 실행된 다음 메인쿼리가 실행됩니다. 컬럼을 참조할 수 있는 범위는 한쪽 방향으로만 열려 있습니다. 서브쿼리는 메인쿼리의 컬럼을 사용할 수 있지만, 반대로 메인쿼리는 서브쿼리의 컬럼을 사용할 수 없습니다. 질문의 상황은 SELECT 절 스칼라 서브쿼리가 만든 평균급여 컬럼을 메인쿼리가 다시 참조하는 형태라 이 범위 규칙에 걸려 사용할 수 없습니다. 그래서 같은 조건을 쓰려면 SELECT 절의 결과를 참조하는 대신 메인쿼리의 WHERE 절에 서브쿼리를 직접 작성해서 조건 값을 서브쿼리로 지정해야 합니다. 예를 들어 WHERE salary > (SELECT ROUND(AVG(salary), -1) FROM employee) 처럼 조건 값 자리에 서브쿼리를 두는 형태로 바꿉니다. 이렇게 WHERE 절에 사용되는 서브쿼리를 중첩 서브쿼리라고 합니다.',
+ '한 부서 직원들의 이름을 돌려주는 서브쿼리를 등호로 비교했더니 오류가 났습니다. 원인은 무엇이고 어떻게 해결하나요?',
+ '서브쿼리는 결과로 반환하는 행의 개수에 따라 단일행 서브쿼리와 다중행 서브쿼리로 나뉩니다. 등호를 비롯한 비교 연산자는 서브쿼리의 결과가 단 하나의 행만 반환되는 단일행 서브쿼리에서 사용하는 연산자입니다. 그런데 한 부서 직원들의 이름을 돌려주는 서브쿼리는 결과가 여러 개의 행을 반환하는 경우이므로 다중행 서브쿼리입니다. 다중행 서브쿼리를 단일행 서브쿼리용 비교 연산자로 비교한 것이 원인입니다. 해결하려면 등호 대신 IN, ANY, ALL, EXISTS 같은 다중행 연산자를 사용합니다. 예를 들어 IN 연산자는 서브쿼리 결과 중 하나라도 일치하면 참이 되므로, 이름이 그 결과 중 하나와 같은 행을 찾을 수 있습니다. 참고로 실행 순서는 서브쿼리가 먼저 실행되고 그다음 메인쿼리가 실행됩니다.',
  'interview-question/241.mp3'),
 (242, 'DATABASE', 49, 'NORMAL', true,
  'FROM 절에 사용하는 인라인 뷰와 SELECT 절에 사용하는 스칼라 서브쿼리는 각각 어떻게 쓰이고 어떤 제약이 있는지 차이를 설명해 주세요.',
@@ -31,11 +32,11 @@ VALUES
 INSERT INTO interview_question_concept (id, question_id, name, type, display_order)
 VALUES
 -- 질문 241
-(1233, 241, '서브쿼리가 먼저 실행된 뒤 메인쿼리가 실행되는 순서를 설명', 'ESSENTIAL', 1),
-(1234, 241, '메인쿼리는 서브쿼리의 컬럼을 사용할 수 없음을 명시', 'ESSENTIAL', 2),
-(1235, 241, '서브쿼리는 메인쿼리의 컬럼을 사용할 수 있음을 언급', 'ESSENTIAL', 3),
-(1236, 241, '조건을 메인쿼리 WHERE 절의 서브쿼리로 옮겨 조건 값을 서브쿼리로 지정함을 제시', 'ESSENTIAL', 4),
-(1237, 241, 'WHERE 절에 사용되는 그 서브쿼리를 중첩 서브쿼리라고 부름을 언급', 'SUPPLEMENTARY', 5),
+(1233, 241, '서브쿼리 결과가 여러 개의 행이라 다중행 서브쿼리임을 설명', 'ESSENTIAL', 1),
+(1234, 241, '비교 연산자는 단 하나의 행만 반환되는 단일행 서브쿼리에서 사용함을 설명', 'ESSENTIAL', 2),
+(1235, 241, 'IN·ANY·ALL·EXISTS 중 최소 1개를 다중행 연산자로 제시', 'ESSENTIAL', 3),
+(1236, 241, 'IN은 서브쿼리 결과 중 하나라도 일치하면 참임을 언급', 'SUPPLEMENTARY', 4),
+(1237, 241, '서브쿼리가 먼저 실행된 뒤 메인쿼리가 실행되는 순서를 설명', 'SUPPLEMENTARY', 5),
 
 -- 질문 242
 (1238, 242, '인라인 뷰는 FROM 절 서브쿼리로 하나의 테이블처럼 사용됨을 설명', 'ESSENTIAL', 1),

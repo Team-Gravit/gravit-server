@@ -2,13 +2,14 @@
 -- Chapter: Web (Chapter ID: 7)
 -- Topic: WEB_COMMON
 -- Source: gravit-interview-contents-generator/output/2026-09-24/common-web-unit04 (note_commit 4d6a66c)
+-- Updated: gravit-interview-contents-generator/output/2026-11-12-rework/common-web-unit04 (note_commit 4d6a66c) ids output/2026-11-12-rework/applied-2026-12-02/ids/85/question-ids.json 421
 
 -- 면접 질문 생성
 INSERT INTO interview_question (id, topic, unit_id, difficulty, is_active, content, model_answer, audio_key)
 VALUES
 (421, 'WEB_COMMON', 85, 'HARD', true,
- 'head에 스타일시트 링크와 동기 스크립트가 차례로 있고, 웹 폰트와 CSS 배경 이미지로 구성된 첫 화면이 늦게 나타나는 페이지가 있습니다. 원인을 진단하고 어떻게 개선할지, 그리고 그 개선 방법을 과하게 적용했을 때의 대가는 무엇인지 설명해 주세요.',
- '먼저 head 구조가 문제입니다. 스타일시트는 원래 파싱은 막지 않고 렌더링만 막지만, 그 뒤에 동기 스크립트가 있으면 스크립트가 getComputedStyle로 스타일을 읽을 수 있기 때문에 CSSOM이 완성될 때까지 실행을 기다려야 하고, 그동안 파서도 멈춥니다. 결과적으로 CSS가 파서까지 간접적으로 차단하는 셈입니다. 그래서 스크립트에는 defer를 붙여 병렬로 다운로드하고 파싱이 끝난 뒤 실행되게 하고, 첫 화면에 필요한 최소 CSS는 style로 인라인하는 Critical CSS 방식으로 렌더링 차단을 줄일 수 있습니다. 두 번째 원인은 리소스 발견 지연입니다. 프리로드 스캐너는 파서가 멈춘 동안에도 문서를 앞서 훑어 리소스를 미리 다운로드하지만, CSS 안의 background-image나 @font-face로 선언한 웹 폰트는 CSS를 파싱하고 렌더 트리에 잡혀야 요청되기 때문에 스캐너가 발견하지 못해 요청 체인이 길어집니다. 이런 리소스는 link rel="preload"로 조기 요청하면 됩니다. 다만 preload는 무조건 지금 받으라는 강한 명령이라 너무 많이 걸면 정말 중요한 리소스와 대역폭을 나눠 써서 오히려 느려지고, 3초 안에 사용되지 않으면 콘솔 경고가 뜹니다. 또 as 속성을 빠뜨리면 우선순위 판단이 불가능하고 같은 리소스를 두 번 받을 수 있으므로 꼭 필요한 리소스에만 정확히 지정해야 합니다.',
+ 'head에서 스타일시트 뒤에 동기 스크립트가 오는 페이지의 첫 화면이 늦게 뜬다면, 원인은 무엇이고 어떻게 개선하시겠어요?',
+ '스타일시트는 HTML 파싱은 막지 않지만, CSSOM이 완성돼야 렌더 트리를 만들 수 있어 렌더링을 차단합니다. 여기에 CSS 다음에 동기 스크립트가 있으면 그 스크립트는 getComputedStyle로 스타일을 읽을 수 있기 때문에 CSSOM 완성을 기다려야 하고, 그동안 파서도 멈춥니다. 결과적으로 CSS가 파서까지 간접적으로 차단하는 셈이라 body 파싱과 첫 페인트가 함께 늦어집니다. 개선은 먼저 스크립트에 defer를 붙여 병렬로 다운로드하고 파싱이 끝난 뒤 순서대로 실행되게 합니다. CSS 쪽은 첫 화면에 필요한 최소 CSS를 style로 인라인하는 Critical CSS 방식을 쓰고 나머지는 지연 로딩하며, media 속성으로 스타일시트를 분리하면 현재 조건에 맞지 않는 스타일시트는 렌더링을 차단하지 않습니다.',
  'interview-question/421.mp3'),
 (422, 'WEB_COMMON', 85, 'NORMAL', true,
  'script 태그의 async 속성과 defer 속성은 어떻게 다르고, 각각 어떤 스크립트에 사용하는 것이 적합한가요?',
@@ -31,13 +32,12 @@ VALUES
 INSERT INTO interview_question_concept (id, question_id, name, type, display_order)
 VALUES
 -- 질문 421
-(2242, 421, 'CSS 뒤의 동기 스크립트가 CSSOM 완성을 기다리는 동안 파서도 멈춘다고 설명', 'ESSENTIAL', 1),
-(2243, 421, '웹 폰트·CSS 배경 이미지는 프리로드 스캐너가 발견하지 못해 요청이 늦어진다고 설명', 'ESSENTIAL', 2),
-(2244, 421, '늦게 발견되는 웹 폰트·배경 이미지를 preload로 조기 요청하는 해결책을 제시', 'ESSENTIAL', 3),
-(2245, 421, 'preload를 너무 많이 걸면 중요한 리소스와 대역폭을 나눠 써 오히려 느려진다고 설명', 'ESSENTIAL', 4),
-(2246, 421, '동기 스크립트에 defer를 적용해 파서 차단을 없애는 방법을 제시', 'SUPPLEMENTARY', 5),
-(2247, 421, 'preload에서 as 속성을 빠뜨리면 같은 리소스를 두 번 받을 수 있음을 언급', 'SUPPLEMENTARY', 6),
-(2248, 421, '첫 화면에 필요한 최소 CSS를 style로 인라인하는 Critical CSS 방식을 제시', 'SUPPLEMENTARY', 7),
+(2242, 421, '스타일시트는 CSSOM이 완성될 때까지 렌더링을 차단한다고 설명', 'ESSENTIAL', 1),
+(2243, 421, 'CSS 뒤의 동기 스크립트가 CSSOM 완성을 기다리는 동안 파서도 멈춘다고 설명', 'ESSENTIAL', 2),
+(2244, 421, 'defer, Critical CSS 인라인, media 분리 중 최소 1개를 개선책으로 제시', 'ESSENTIAL', 3),
+(2245, 421, '스크립트가 getComputedStyle로 스타일을 읽을 수 있어 CSSOM을 기다린다고 설명', 'SUPPLEMENTARY', 4),
+(2246, 421, '현재 조건에 맞지 않는 media의 스타일시트는 렌더링을 차단하지 않는다고 언급', 'SUPPLEMENTARY', 5),
+(2247, 421, 'Critical CSS는 첫 화면에 필요한 최소 CSS를 style로 인라인하는 방식이라고 설명', 'SUPPLEMENTARY', 6),
 
 -- 질문 422
 (2249, 422, 'async는 다운로드 완료 즉시 실행되어 실행 순서가 보장되지 않는다고 설명', 'ESSENTIAL', 1),
