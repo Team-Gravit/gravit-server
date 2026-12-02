@@ -25,6 +25,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.Optional;
 
 import static gravit.code.global.exception.domain.CustomErrorCode.ACTIVE_SEASON_NOT_FOUND;
@@ -60,7 +61,7 @@ public class LeagueService {
         Season actvieSeason = seasonRepository.findByStatus(SeasonStatus.ACTIVE)
                 .orElseThrow(()-> new RestApiException(ACTIVE_SEASON_NOT_FOUND));
 
-        CurrentSeasonDto current = new CurrentSeasonDto("시즌 " + actvieSeason.getSeasonKey());
+        CurrentSeasonDto current = CurrentSeasonDto.of(actvieSeason, OffsetDateTime.now(clock));
 
         return computeLastSeasonPopup(userId, actvieSeason)
                 .map(popup -> LeagueHomeResponse.withPopup(current, popup))
