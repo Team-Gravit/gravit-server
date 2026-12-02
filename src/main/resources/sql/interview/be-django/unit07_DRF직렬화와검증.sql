@@ -2,13 +2,14 @@
 -- Chapter: Django (Chapter ID: 12)
 -- Topic: DJANGO
 -- Source: gravit-interview-contents-generator/output/2026-09-24/be-django-unit07 (note_commit 4d6a66c)
+-- Updated: gravit-interview-contents-generator/output/2026-11-12-rework/be-django-unit07 (note_commit 4d6a66c) ids output/2026-11-12-rework/applied-2026-12-02/ids/138/question-ids.json 686
 
 -- 면접 질문 생성
 INSERT INTO interview_question (id, topic, unit_id, difficulty, is_active, content, model_answer, audio_key)
 VALUES
 (686, 'DJANGO', 138, 'HARD', true,
- '주문과 주문 항목을 한 요청으로 생성하는 API를 중첩 시리얼라이저를 둔 ModelSerializer로 구현하려 합니다. 기본 동작의 한계와 올바른 구현 방법, 그리고 모델의 clean()에 둔 검증 규칙이 이 API 경로에서 지켜지는지 설명해 주세요.',
- 'ModelSerializer는 중첩 관계 쓰기를 기본으로 지원하지 않습니다. items 같은 중첩 시리얼라이저를 둔 채 그대로 save()를 호출하면 "The `.create()` method does not support writable nested fields by default."라는 AssertionError가 발생합니다. 그래서 create()를 오버라이드해 validated_data에서 items를 pop으로 꺼내고, transaction.atomic 트랜잭션 안에서 Order를 먼저 만든 뒤 OrderItem을 bulk_create로 직접 생성해야 합니다. 또 ModelSerializer는 DRF 3.0 이후 모델의 clean()이나 full_clean()을 호출하지 않으므로, 모델에 검증을 두었더라도 API 경로에서는 우회됩니다. 따라서 검증은 시리얼라이저에 두거나, 시리얼라이저 validate()에서 모델 인스턴스를 만들어 full_clean()을 직접 호출해야 합니다. 중첩 update는 기존 자식 중 무엇을 삭제·수정·추가할지 정책이 필요해 더 어렵기 때문에, 자식 리소스를 별도 엔드포인트로 분리하는 설계가 흔히 더 낫습니다.',
+ '주문과 주문 항목을 한 요청으로 생성하는 API를 중첩 시리얼라이저로 만들려 합니다. 기본 동작의 한계는 무엇이고 어떻게 구현해야 하나요?',
+ 'ModelSerializer는 중첩 관계 쓰기(create/update)를 기본으로 지원하지 않습니다. 중첩 시리얼라이저를 둔 채 그대로 save()를 호출하면 "The `.create()` method does not support writable nested fields by default."라는 AssertionError가 발생합니다. 그래서 create()를 오버라이드해 직접 구현해야 합니다. validated_data에서 중첩 항목 데이터를 pop으로 꺼내고, transaction.atomic 트랜잭션 안에서 주문을 먼저 만든 뒤 주문 항목을 bulk_create로 명시적으로 생성합니다. 중첩 update는 더 어렵습니다. 기존 자식 중 무엇을 삭제·수정·추가할지 정책이 필요하므로, 자식 리소스를 별도 엔드포인트로 분리하는 설계가 흔히 더 낫습니다. 쓰기용과 읽기용 시리얼라이저를 분리하면 각각 단순해집니다.',
  'interview-question/686.mp3'),
 (687, 'DJANGO', 138, 'NORMAL', true,
  'DRF 시리얼라이저에서 validate_<필드명> 메서드와 validate() 메서드는 각각 무엇을 검증하며 어떤 차이가 있나요?',
@@ -31,11 +32,11 @@ VALUES
 INSERT INTO interview_question_concept (id, question_id, name, type, display_order)
 VALUES
 -- 질문 686
-(3698, 686, 'ModelSerializer는 중첩 관계 쓰기(create/update)를 기본 지원하지 않음을 언급', 'ESSENTIAL', 1),
-(3699, 686, '중첩 쓰기를 위해 create()를 오버라이드해 중첩 데이터를 직접 생성함을 설명', 'ESSENTIAL', 2),
-(3700, 686, 'ModelSerializer는 모델의 clean()을 호출하지 않아 API 경로에서 모델 검증이 우회됨을 언급', 'ESSENTIAL', 3),
-(3701, 686, '중첩 생성을 transaction.atomic 트랜잭션 안에서 수행함을 언급', 'SUPPLEMENTARY', 4),
-(3702, 686, '시리얼라이저 validate()에서 모델 인스턴스를 만들어 full_clean()을 직접 호출하는 방안을 제시', 'SUPPLEMENTARY', 5),
+(3698, 686, 'ModelSerializer는 중첩 관계 쓰기를 기본 지원하지 않음을 언급', 'ESSENTIAL', 1),
+(3699, 686, 'create()를 오버라이드해 중첩 데이터를 직접 생성해야 함을 설명', 'ESSENTIAL', 2),
+(3700, 686, '중첩 생성을 트랜잭션 안에서 수행함을 언급', 'ESSENTIAL', 3),
+(3701, 686, '중첩 시리얼라이저를 둔 채 그대로 save()를 호출하면 AssertionError가 발생함을 언급', 'SUPPLEMENTARY', 4),
+(3702, 686, 'validated_data에서 중첩 데이터를 pop으로 분리함을 언급', 'SUPPLEMENTARY', 5),
 (3703, 686, '중첩 update는 자식 리소스를 별도 엔드포인트로 분리하는 설계를 대안으로 제시', 'SUPPLEMENTARY', 6),
 
 -- 질문 687

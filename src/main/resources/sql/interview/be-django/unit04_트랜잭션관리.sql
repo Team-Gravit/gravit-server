@@ -2,13 +2,14 @@
 -- Chapter: Django (Chapter ID: 12)
 -- Topic: DJANGO
 -- Source: gravit-interview-contents-generator/output/2026-09-24/be-django-unit04 (note_commit 4d6a66c)
+-- Updated: gravit-interview-contents-generator/output/2026-11-12-rework/be-django-unit04 (note_commit 4d6a66c) ids output/2026-11-12-rework/applied-2026-12-02/ids/135/question-ids.json 671
 
 -- 면접 질문 생성
 INSERT INTO interview_question (id, topic, unit_id, difficulty, is_active, content, model_answer, audio_key)
 VALUES
 (671, 'DJANGO', 135, 'HARD', true,
- 'Django 주문 서비스 함수가 하나의 atomic 블록 안에서 주문 저장, IntegrityError가 날 수 있는 쿠폰 적용, 영수증 메일 Celery 태스크 발행을 모두 수행한다고 해 봅시다. 쿠폰 적용이 실패해도 주문은 유지하고 메일은 확정된 주문에만 보내려면 트랜잭션을 어떻게 설계해야 하며, 잘못 설계하면 어떤 문제가 생기나요?',
- '바깥 transaction.atomic으로 주문 생성을 감싸 실제 트랜잭션을 열고, 실패할 수 있는 쿠폰 적용은 안쪽 atomic으로 한 번 더 감싸 세이브포인트로 격리한 뒤 그 바깥에서 예외를 잡습니다. 이렇게 하면 쿠폰 적용이 실패해도 세이브포인트까지만 롤백되고 주문 자체는 유지됩니다. 만약 안쪽 atomic 없이 atomic 블록 안에서 IntegrityError 같은 DB 예외를 try/except로 잡고 쿼리를 계속 실행하면, 트랜잭션이 이미 실패 상태이고 Django도 롤백 필요 플래그를 세워 두기 때문에 다음 쿼리에서 TransactionManagementError가 발생합니다. 영수증 메일처럼 되돌릴 수 없는 사이드이펙트는 transaction.on_commit(lambda: send_receipt.delay(order.id))처럼 등록해 가장 바깥 트랜잭션이 커밋된 직후에 실행되게 해야 합니다. 블록 안에서 바로 태스크를 발행하면 커밋 전이라 워커가 아직 존재하지 않는 order_id를 조회해 DoesNotExist가 날 수 있고, 롤백되면 유령 주문에 메일이 발송됩니다. on_commit으로 등록한 콜백은 롤백 시 폐기되므로 이런 문제가 없습니다.',
+ '주문 저장과 DB 오류가 날 수 있는 쿠폰 적용을 한 atomic 블록에서 처리할 때, 쿠폰이 실패해도 주문을 유지하려면 어떻게 설계하나요?',
+ '바깥 transaction.atomic으로 주문 저장을 감싸 실제 트랜잭션을 열고, 실패할 수 있는 쿠폰 적용 구간은 안쪽 atomic으로 한 번 더 감싸 세이브포인트로 격리한 뒤 그 바깥에서 예외를 잡습니다. 안쪽 블록에서 예외가 나면 세이브포인트까지만 롤백되고, 예외를 바깥에서 잡으면 바깥 트랜잭션은 계속 유효하므로 쿠폰 적용만 취소되고 주문 자체는 유지됩니다. 안쪽 atomic 없이 atomic 블록 안에서 IntegrityError 같은 DB 예외를 try/except로 잡고 쿼리를 계속 실행하면 다음 쿼리에서 TransactionManagementError가 발생합니다. DB 입장에서 트랜잭션은 이미 실패 상태이며 Django도 롤백 필요 플래그를 세워 두기 때문에, 블록이 끝날 때까지 어떤 쿼리도 실행할 수 없습니다. 그래서 DB 예외는 세이브포인트 단위로 격리해야 하며, get_or_create()가 내부적으로 안쪽 atomic을 사용하는 이유도 이것입니다.',
  'interview-question/671.mp3'),
 (672, 'DJANGO', 135, 'NORMAL', true,
  'Django에서 transaction.atomic을 중첩해서 사용하면 바깥 블록과 안쪽 블록은 각각 어떻게 다르게 동작하나요?',
@@ -31,11 +32,12 @@ VALUES
 INSERT INTO interview_question_concept (id, question_id, name, type, display_order)
 VALUES
 -- 질문 671
-(3622, 671, 'atomic 안에서 IntegrityError를 잡고 쿼리를 계속하면 TransactionManagementError가 발생함을 언급', 'ESSENTIAL', 1),
-(3623, 671, '실패 가능한 쿠폰 적용 구간을 안쪽 atomic(세이브포인트)으로 감싸 격리함을 설명', 'ESSENTIAL', 2),
-(3624, 671, '메일 발송 태스크를 transaction.on_commit으로 등록해 커밋 이후에 실행함을 설명', 'ESSENTIAL', 3),
-(3625, 671, '커밋 전에 태스크를 발행하면 워커가 아직 존재하지 않는 order_id를 조회하는 문제를 언급', 'SUPPLEMENTARY', 4),
-(3626, 671, '트랜잭션이 롤백되면 on_commit에 등록된 콜백은 폐기됨을 언급', 'SUPPLEMENTARY', 5),
+(3622, 671, '실패할 수 있는 쿠폰 적용 구간을 안쪽 atomic으로 감싸 세이브포인트로 격리한다고 설명', 'ESSENTIAL', 1),
+(3623, 671, '쿠폰 적용이 실패하면 세이브포인트까지만 롤백되어 주문은 유지된다고 설명', 'ESSENTIAL', 2),
+(3624, 671, '안쪽 atomic 없이 DB 예외를 잡기만 하면 이후 어떤 쿼리도 실행할 수 없다고 설명', 'ESSENTIAL', 3),
+(3625, 671, '예외를 잡은 뒤 다음 쿼리에서 TransactionManagementError가 발생함을 언급', 'SUPPLEMENTARY', 4),
+(3626, 671, 'DB 입장에서 트랜잭션이 이미 실패 상태이기 때문이라고 설명', 'SUPPLEMENTARY', 5),
+(6967, 671, 'get_or_create()도 내부적으로 안쪽 atomic을 사용한다고 언급', 'SUPPLEMENTARY', 6),
 
 -- 질문 672
 (3627, 672, '가장 바깥 atomic 블록만 BEGIN/COMMIT으로 실제 트랜잭션을 연다는 점을 언급', 'ESSENTIAL', 1),

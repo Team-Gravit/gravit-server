@@ -2,6 +2,7 @@
 -- Chapter: Server (Chapter ID: 6)
 -- Topic: SERVER_COMMON
 -- Source: gravit-interview-contents-generator/output/2026-09-24/common-server-unit01 (note_commit 4d6a66c)
+-- Updated: gravit-interview-contents-generator/output/2026-11-12-rework/common-server-unit01 (note_commit 4d6a66c) ids output/2026-11-12-rework/applied-2026-12-02/ids/70/question-ids.json 350
 
 -- 면접 질문 생성
 INSERT INTO interview_question (id, topic, unit_id, difficulty, is_active, content, model_answer, audio_key)
@@ -23,8 +24,8 @@ VALUES
  '원자성은 트랜잭션이 전부 반영되거나 전부 취소되는 성질로, Undo 로그 기반 롤백으로 보장됩니다. 일관성은 트랜잭션 전후로 PK·FK·CHECK 같은 제약 조건이 항상 만족되는 성질인데, 잔액은 음수가 될 수 없다 같은 업무 규칙은 DB 제약 조건만으로 충분하지 않아 애플리케이션 로직이 함께 지켜야 합니다. 격리성은 동시에 실행돼도 순차 실행한 것과 같은 결과가 나오는 성질로, 격리 수준과 락, MVCC로 보장합니다. 격리성은 성능과 맞바꾸는 조절 가능한 성질입니다. 지속성은 커밋된 결과가 장애가 나도 사라지지 않는 성질로, Redo 로그(WAL)의 디스크 동기화로 보장됩니다.',
  'interview-question/349.mp3'),
 (350, 'SERVER_COMMON', 70, 'EASY', true,
- '@Transactional 같은 선언적 트랜잭션에서 트랜잭션 범위를 너무 길게 잡는 것, 같은 클래스 안의 자기 호출, 롤백 규칙 오해는 각각 어떤 문제를 일으키나요?',
- '선언적 트랜잭션은 내부적으로 커넥션을 빌려 autocommit을 끄고, 메서드가 끝나면 커밋이나 롤백을 한 뒤 커넥션을 반납하는 프록시 구조입니다. 먼저 트랜잭션 범위가 너무 길면, 예를 들어 외부 API 호출이나 파일 업로드를 트랜잭션 안에서 하면 커넥션과 락을 오래 점유해 전체 처리량이 떨어집니다. 둘째, 같은 클래스 안에서 this.method()로 자기 호출을 하면 프록시를 거치지 않아 트랜잭션이 적용되지 않습니다. 셋째, 롤백 규칙 오해로, 많은 프레임워크가 기본적으로 런타임 예외만 롤백하고 체크 예외는 커밋하므로 체크 예외가 나도 롤백될 거라 기대하면 안 됩니다. 이 규칙은 프레임워크·버전에 따라 다를 수 있으니 확인이 필요합니다.',
+ '@Transactional 메서드를 같은 클래스 안에서 호출하면 트랜잭션이 적용되지 않는 이유는 무엇인가요?',
+ '@Transactional 같은 선언적 트랜잭션은 내부적으로 커넥션을 빌려 autocommit을 끄고, 메서드가 끝나면 커밋이나 롤백을 한 뒤 커넥션을 반납하는 프록시 구조입니다. 그런데 같은 클래스 안에서 this.method()처럼 자기 호출(self-invocation)을 하면 프록시를 거치지 않아 트랜잭션이 적용되지 않습니다.',
  'interview-question/350.mp3');
 
 -- 핵심 개념 생성
@@ -61,9 +62,7 @@ VALUES
 (1843, 349, '격리성은 성능과 맞바꾸는 조절 가능한 성질이라고 언급', 'SUPPLEMENTARY', 5),
 
 -- 질문 350
-(1844, 350, '트랜잭션 범위가 길면 커넥션과 락을 오래 점유한다고 설명', 'ESSENTIAL', 1),
-(1845, 350, '같은 클래스 안 자기 호출(self-invocation)은 프록시를 거치지 않아 트랜잭션이 적용되지 않는다고 설명', 'ESSENTIAL', 2),
-(1846, 350, '많은 프레임워크가 기본적으로 런타임 예외만 롤백하고 체크 예외는 커밋한다고 설명', 'ESSENTIAL', 3),
-(1847, 350, '선언적 트랜잭션이 autocommit을 끄고 끝나면 커밋/롤백 후 커넥션을 반납하는 프록시 구조라고 언급', 'SUPPLEMENTARY', 4),
-(1848, 350, '커넥션과 락을 오래 점유하면 전체 처리량이 떨어진다고 언급', 'SUPPLEMENTARY', 5),
-(1849, 350, '롤백 규칙은 프레임워크·버전에 따라 다를 수 있어 확인이 필요하다고 언급', 'SUPPLEMENTARY', 6);
+(1844, 350, '선언적 트랜잭션이 내부적으로 프록시 구조로 동작한다고 설명', 'ESSENTIAL', 1),
+(1845, 350, '같은 클래스 안 자기 호출은 프록시를 거치지 않는다고 설명', 'ESSENTIAL', 2),
+(1846, 350, '선언적 트랜잭션이 커넥션의 autocommit을 끈다고 언급', 'SUPPLEMENTARY', 3),
+(1847, 350, '선언적 트랜잭션이 메서드가 끝나면 커밋 또는 롤백한다고 언급', 'SUPPLEMENTARY', 4);
