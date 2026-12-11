@@ -22,10 +22,37 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: application-dev.yml 환경변수 주입
+      - name: JAR 빌드
+        run: |
+          chmod +x ./gradlew
+          ./gradlew clean build -x test -i --no-daemon -Dspring.profiles.active=dev
+
+      - name: 도커 허브 로그인
+        uses: docker/login-action@v3
+        with:
+          username: ${{secrets.DOCKER_HUB_USERNAME}}
+          password: ${{secrets.DOCKER_HUB_PASSWORD}}
+
+      - name: 도커 이미지 빌드
+        run: docker build -t ${{ secrets.DOCKER_HUB_USERNAME }}/gravit-server:dev .
+
+      - name: 도커 이미지 푸쉬
+        run: docker push ${{ secrets.DOCKER_HUB_USERNAME }}/gravit-server:dev
+
+  deploy:
+    name: 앱센터 서버에 배포
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 체크아웃
+        uses: actions/checkout@v4
+
+      # 시크릿은 이미지에 넣지 않는다. 서버에 파일로 두고 컨테이너가 실행 시점에 읽는다 (.claude/spec/secret-convention.md).
+      - name: 시크릿 설정 파일 생성
         uses: microsoft/variable-substitution@v1
         with:
-          files: ./src/main/resources/application-dev.yml
+          files: ./infra/secret/application-secret.yml
         env:
           spring.datasource.url: ${{secrets.POSTGRESQL_DEV_URL}}
           spring.datasource.username: ${{secrets.POSTGRESQL_USERNAME}}
@@ -72,59 +99,41 @@ jobs:
           aws.s3.access-key: ${{ secrets.DEV_S3_ACCESS_KEY }}
           aws.s3.secret-key: ${{ secrets.DEV_S3_SECRET_KEY }}
 
-      - name: Firebase 서비스 계정 키 파일 생성
+      - name: 시크릿 파일 배치
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
-          mkdir -p ./src/main/resources/firebase
-          echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > ./src/main/resources/firebase/firebase_service_key.json
+          mkdir -p secret
+          mv infra/secret/application-secret.yml secret/application-dev.yml
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > secret/firebase_service_key.json
 
-      - name: JAR 빌드
-        run: |
-          chmod +x ./gradlew
-          ./gradlew clean build -x test -i --no-daemon -Dspring.profiles.active=dev
-
-      - name: 도커 허브 로그인
-        uses: docker/login-action@v3
-        with:
-          username: ${{secrets.DOCKER_HUB_USERNAME}}
-          password: ${{secrets.DOCKER_HUB_PASSWORD}}
-
-      - name: 도커 이미지 빌드
-        run: docker build -t ${{ secrets.DOCKER_HUB_USERNAME }}/gravit-server:dev .
-
-      - name: 도커 이미지 푸쉬
-        run: docker push ${{ secrets.DOCKER_HUB_USERNAME }}/gravit-server:dev
-
-  deploy:
-    name: 앱센터 서버에 배포
-    needs: build
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: 체크아웃
-        uses: actions/checkout@v4
-
-      - name: docker-compose-dev.yml 파일 전송
+      - name: 배포 파일 전송
         uses: appleboy/scp-action@v1.0.0
         with:
           host: ${{secrets.APPCENTER_SERVER_IP}}
           username: ${{secrets.APPCENTER_SERVER_USERNAME}}
           password: ${{secrets.APPCENTER_SERVER_PASSWORD}}
           port: ${{secrets.APPCENTER_SERVER_PORT}}
-          source: "docker-compose-dev.yml,infra/config.alloy,infra/loki-config.yml"
+          source: "docker-compose-dev.yml,infra/config.alloy,infra/loki-config.yml,secret/application-dev.yml,secret/firebase_service_key.json"
           target: "/home/serverking/gravit/dev"
 
       - name: 앱센터 서버에 배포
         uses: appleboy/ssh-action@v1.2.5
         env:
           DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
+          DOCKER_HUB_PULL_TOKEN: ${{ secrets.DOCKER_HUB_PULL_TOKEN }}
         with:
           host: ${{secrets.APPCENTER_SERVER_IP}}
           username: ${{secrets.APPCENTER_SERVER_USERNAME}}
           password: ${{secrets.APPCENTER_SERVER_PASSWORD}}
           port: ${{secrets.APPCENTER_SERVER_PORT}}
-          envs: DOCKER_HUB_USERNAME
+          envs: DOCKER_HUB_USERNAME,DOCKER_HUB_PULL_TOKEN
           script: |
             cd /home/serverking/gravit/dev
+
+            # 시크릿 파일은 배포 계정만 읽게 한다. 컨테이너에는 /etc/gravit로 읽기 전용 마운트된다.
+            chmod 700 secret
+            chmod 600 secret/*
 
             echo "DOCKER_HUB_USERNAME=$DOCKER_HUB_USERNAME" > .env
 
@@ -150,7 +159,14 @@ jobs:
             docker-compose -f docker-compose-dev.yml up -d --no-deps gravit-redis-dev loki alloy-dev
 
             # 앱 서버: 항상 최신 이미지로 재시작
-            docker-compose -f docker-compose-dev.yml pull gravit-server-dev
+            # 저장소를 private으로 바꿔도 받을 수 있게 읽기 전용 토큰으로 로그인한다. 공용 서버라 ~/.docker 대신 배포 디렉터리 전용 설정을 쓰고, pull이 끝나면 로그아웃해 토큰을 남기지 않는다.
+            # pull이 실패하면 서버에 남은 이전 이미지로 재기동되지 않게 중단한다.
+            DEPLOY_DOCKER_CONFIG="$PWD/.docker"
+            echo "$DOCKER_HUB_PULL_TOKEN" | DOCKER_CONFIG="$DEPLOY_DOCKER_CONFIG" docker login -u "$DOCKER_HUB_USERNAME" --password-stdin || { echo "Docker Hub 로그인 실패. 배포 중단."; exit 1; }
+            PULL_EXIT=0
+            DOCKER_CONFIG="$DEPLOY_DOCKER_CONFIG" docker-compose -f docker-compose-dev.yml pull gravit-server-dev || PULL_EXIT=$?
+            DOCKER_CONFIG="$DEPLOY_DOCKER_CONFIG" docker logout > /dev/null 2>&1 || true
+            if [ "$PULL_EXIT" -ne 0 ]; then echo "이미지 pull 실패. 배포 중단."; exit 1; fi
             docker-compose -f docker-compose-dev.yml up -d --no-deps --force-recreate gravit-server-dev
 
             # 새 이미지를 받으며 태그가 빠진 이전 gravit-server 이미지만 지운다.

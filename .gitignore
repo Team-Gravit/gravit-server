@@ -51,6 +51,9 @@ pgadmin_data_local
 
 ### Firebase ###
 /src/main/resources/firebase/firebase_service_key.json
+
+### 배포 시크릿 (CD deploy 잡이 만든다, 커밋 금지) ###
+/secret/
 /BACKEND_ADMIN_API_SPEC.md
 
 /scripts/dev-seed/README.md

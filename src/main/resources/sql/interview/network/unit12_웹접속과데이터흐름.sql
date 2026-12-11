@@ -2,13 +2,14 @@
 -- Chapter: 네트워크 (Chapter ID: 3)
 -- Topic: NETWORK
 -- Source: gravit-interview-contents-generator/output/2026-09-23/cs-network-unit12 (note_commit 4d6a66c)
+-- Updated: gravit-interview-contents-generator/output/2026-11-12-rework/cs-network-unit12 (note_commit 4d6a66c) ids output/2026-11-12-rework/applied-2026-12-02/ids/39/question-ids.json 191
 
 -- 면접 질문 생성
 INSERT INTO interview_question (id, topic, unit_id, difficulty, is_active, content, model_answer, audio_key)
 VALUES
 (191, 'NETWORK', 39, 'HARD', true,
- '주소창에 `https://www.example.com:443/path?query=123#section`을 입력했을 때, 이 URL의 각 구성요소가 접속 과정의 어느 단계에서 어떻게 쓰이는지 설명해 주세요. 서버로 전송되지 않는 구성요소가 있다면 그것도 함께 말씀해 주세요.',
- 'URL은 인터넷 상의 자원에 접근하기 위한 주소 체계이고, 브라우저는 입력된 URL을 먼저 프로토콜·호스트·포트·경로·쿼리로 파싱합니다. 프로토콜인 https는 통신 방식을 정하는 부분으로 HTTP의 보안 버전이며, HTTPS의 기본 포트는 443입니다. 호스트인 www.example.com은 서버의 도메인 이름으로 DNS를 통해 IP 주소로 변환되며, DNS 서버에 이 도메인의 IP 주소를 요청해 93.184.216.34 같은 IP 주소를 응답받는 DNS 조회 단계에서 쓰입니다. 포트 :443은 논리적 연결 지점으로, 브라우저가 앞서 얻은 IP 주소와 포트 정보를 기반으로 서버에 3-Way Handshake를 수행해 TCP 연결을 맺을 때 쓰입니다. 경로 /path는 서버 내 자원의 위치로, 연결된 TCP 위에서 보내는 HTTP 요청에 `GET /path?query=123 HTTP/1.1`처럼 담겨 서버로 전달됩니다. 쿼리 ?query=123은 서버에 전달할 추가 데이터로 키=값 형태이며, 같은 요청에 함께 전달됩니다. 반면 프래그먼트 #section은 문서 내부의 특정 위치를 가리키는 부분이라 서버로 전송되지 않습니다.',
+ '공유 링크에 섹션 위치 값을 붙였더니 서버가 그 값을 받지 못했습니다. 서버가 받게 하려면 URL의 어느 구성요소에 담아야 하고, 왜 그런가요?',
+ '서버가 값을 받게 하려면 쿼리에 담아야 합니다. 섹션 위치처럼 문서 내부 특정 위치를 가리키는 값은 URL 구성요소 중 프래그먼트에 해당하는데, 프래그먼트는 서버로 전송되지 않습니다. 반면 쿼리는 서버에 전달할 추가 데이터를 담는 구성요소이고, 키=값 형태로 쓰며 여러 개는 &로 구분합니다. 브라우저가 TCP 위에서 보내는 HTTP 요청의 첫 줄에는 경로와 함께 쿼리가 담겨, 쿼리 파라미터가 요청과 함께 서버에 전달됩니다. 그래서 프래그먼트에 붙인 값은 서버가 받지 못하고, 쿼리에 담은 값은 서버가 받습니다.',
  'interview-question/191.mp3'),
 (192, 'NETWORK', 39, 'NORMAL', true,
  '웹 접속 과정에서 3-Way Handshake와 4-Way Handshake는 각각 어느 시점에 수행되는지 차이를 설명해 주세요.',
@@ -31,13 +32,11 @@ VALUES
 INSERT INTO interview_question_concept (id, question_id, name, type, display_order)
 VALUES
 -- 질문 191
-(988, 191, '호스트(도메인 이름)가 DNS를 통해 IP 주소로 변환되는 데 쓰임을 설명', 'ESSENTIAL', 1),
-(989, 191, '포트(:443) 정보가 서버와 TCP 연결을 맺을 때 쓰임을 언급', 'ESSENTIAL', 2),
-(990, 191, '경로(/path)가 서버 내 자원의 위치로 HTTP 요청에 담겨 전달됨을 서술', 'ESSENTIAL', 3),
-(991, 191, '프래그먼트(#section)가 서버로 전송되지 않음을 명시', 'ESSENTIAL', 4),
-(992, 191, '쿼리(?query=123)가 서버에 전달할 추가 데이터임을 언급', 'SUPPLEMENTARY', 5),
-(993, 191, 'HTTPS의 기본 포트가 443임을 제시', 'SUPPLEMENTARY', 6),
-(994, 191, '브라우저가 URL을 프로토콜·호스트·포트·경로·쿼리 중 최소 3개 구성요소로 파싱함을 언급', 'SUPPLEMENTARY', 7),
+(988, 191, '프래그먼트가 서버로 전송되지 않음을 명시', 'ESSENTIAL', 1),
+(989, 191, '서버에 전달할 추가 데이터를 담는 구성요소로 쿼리를 제시', 'ESSENTIAL', 2),
+(990, 191, '쿼리가 HTTP 요청에 담겨 서버에 전달됨을 설명', 'ESSENTIAL', 3),
+(991, 191, '문서 내부 특정 위치를 가리키는 구성요소가 프래그먼트임을 언급', 'SUPPLEMENTARY', 4),
+(992, 191, '쿼리가 키=값 형태로 작성됨을 언급', 'SUPPLEMENTARY', 5),
 
 -- 질문 192
 (995, 192, '3-Way Handshake가 HTTP 요청 전송 전에 TCP 연결을 맺는 단계임을 설명', 'ESSENTIAL', 1),

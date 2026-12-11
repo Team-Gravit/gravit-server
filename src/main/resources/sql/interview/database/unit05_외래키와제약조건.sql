@@ -2,13 +2,14 @@
 -- Chapter: 데이터베이스 (Chapter ID: 4)
 -- Topic: DATABASE
 -- Source: gravit-interview-contents-generator/output/2026-09-23/cs-database-unit05 (note_commit 4d6a66c)
+-- Updated: gravit-interview-contents-generator/output/2026-11-12-rework/cs-database-unit05 (note_commit 4d6a66c) ids output/2026-11-12-rework/applied-2026-12-02/ids/46/question-ids.json 226
 
 -- 면접 질문 생성
 INSERT INTO interview_question (id, topic, unit_id, difficulty, is_active, content, model_answer, audio_key)
 VALUES
 (226, 'DATABASE', 46, 'HARD', true,
- 'employees 테이블이 departments 테이블의 department_id를 외래키로 참조하고 있습니다. 외래키 제약 때문에 아직 사원이 소속되어 있는 부서 행은 그대로는 삭제할 수 없는데, 조직 개편으로 이 부서 행을 반드시 삭제해야 하는 상황입니다. 참조 동작 옵션이 무엇을 지정하는 설정인지 먼저 짚어 주시고, CASCADE와 SET NULL을 각각 지정했을 때 자식 행에 남는 결과가 어떻게 달라지는지, 사원 행 자체는 보존해야 한다면 어느 쪽을 선택해야 하는지 설명해 주세요.',
- '외래키 제약에서는 부모 테이블의 행을 삭제하려면 그 행을 참조하는 자식 테이블의 행이 없어야 합니다. 그래서 사원이 소속된 부서 행은 그대로 지울 수 없습니다. 이때 쓰는 것이 참조 동작 옵션인데, 이 옵션은 부모 테이블의 데이터가 삭제되거나 수정될 때 자식 테이블의 데이터를 어떻게 처리할지 지정하는 설정입니다. 삭제뿐 아니라 수정 시의 처리 방식까지 지정할 수 있습니다. CASCADE를 지정하면 부모 행이 삭제될 때 그 행을 참조하던 자식 행도 함께 삭제됩니다. 부서 행을 지우는 시도 자체는 통과하지만, 그 부서를 참조하던 사원 행이 통째로 사라진다는 대가를 치릅니다. SET NULL을 지정하면 부모 행이 삭제될 때 자식 행의 외래키 값이 NULL로 설정됩니다. 자식 행 자체가 지워지는 것이 아니라 외래키 값만 비워지는 것이므로, 사원 행은 남되 어느 부서를 참조하고 있었는지에 해당하는 값은 잃게 됩니다. 따라서 사원 행 자체를 보존해야 하는 상황이라면 CASCADE가 아니라 SET NULL을 선택해야 합니다. 부서 정보까지 반드시 유지해야 한다면, 자식이 참조 중일 때 부모 행의 삭제 자체를 불가능하게 하는 RESTRICT를 택하고 자식 행을 먼저 정리하는 방법도 있습니다. 이 밖에 자식의 외래키를 NULL 대신 기본값으로 설정하는 SET DEFAULT 옵션도 있습니다.',
+ '부모 행을 삭제해야 하는데 그 행을 참조하는 자식 행은 남겨 두어야 합니다. CASCADE와 SET NULL 중 무엇을 지정해야 하고, 왜 그런가요?',
+ 'SET NULL을 지정해야 합니다. 외래키 제약에서는 부모 테이블의 행을 삭제하려면 그 행을 참조하는 자식 테이블의 행이 없어야 합니다. 참조 동작 옵션은 부모 테이블의 데이터가 삭제될 때 자식 테이블의 데이터 처리 방식을 지정합니다. CASCADE를 지정하면 부모 행이 삭제될 때 그 행을 참조하는 자식 행도 함께 삭제됩니다. 부모 행은 지울 수 있지만 남겨 두어야 할 자식 행까지 사라집니다. 반면 SET NULL을 지정하면 부모 행이 삭제될 때 자식 행의 외래키 값이 NULL로 설정됩니다. 자식 행은 그대로 남고 외래키 값만 바뀝니다. 참고로 외래키 속성은 원래 NULL 값을 가질 수 있는 속성입니다. 그래서 자식 행을 남겨야 한다면 CASCADE가 아니라 SET NULL을 지정합니다. 이 밖에 자식의 외래키를 NULL 대신 기본값으로 설정하는 SET DEFAULT 옵션도 있습니다.',
  'interview-question/226.mp3'),
 (227, 'DATABASE', 46, 'NORMAL', true,
  '외래키의 참조 동작 옵션 중 CASCADE와 RESTRICT는 부모 테이블의 행을 삭제하거나 수정할 때 각각 어떻게 동작하나요? 두 옵션의 차이를 설명해 주세요.',
@@ -31,11 +32,11 @@ VALUES
 INSERT INTO interview_question_concept (id, question_id, name, type, display_order)
 VALUES
 -- 질문 226
-(1162, 226, '참조 동작 옵션이 부모의 삭제·수정 시 자식 데이터 처리 방식을 지정하는 설정임을 설명', 'ESSENTIAL', 1),
-(1163, 226, 'CASCADE를 지정하면 부모 행 삭제 시 그 행을 참조하는 자식 행도 함께 삭제됨을 서술', 'ESSENTIAL', 2),
-(1164, 226, 'SET NULL을 지정하면 부모 행 삭제 시 자식 행의 외래키 값이 NULL로 설정됨을 언급', 'ESSENTIAL', 3),
-(1165, 226, '자식 행 자체를 보존해야 한다면 CASCADE가 아닌 SET NULL을 선택해야 함을 명시', 'ESSENTIAL', 4),
-(1166, 226, 'RESTRICT를 지정하면 자식이 참조 중인 부모 행은 삭제할 수 없음을 제시', 'SUPPLEMENTARY', 5),
+(1162, 226, 'CASCADE를 지정하면 부모 행 삭제 시 그 행을 참조하는 자식 행도 함께 삭제됨을 서술', 'ESSENTIAL', 1),
+(1163, 226, 'SET NULL을 지정하면 부모 행 삭제 시 자식 행의 외래키 값이 NULL로 설정됨을 언급', 'ESSENTIAL', 2),
+(1164, 226, '자식 행을 남겨야 한다면 CASCADE가 아닌 SET NULL을 지정해야 함을 명시', 'ESSENTIAL', 3),
+(1165, 226, '참조하는 자식 행이 있으면 부모 행을 그대로 삭제할 수 없다는 삭제 제한을 언급', 'SUPPLEMENTARY', 4),
+(1166, 226, '외래키 속성은 NULL 값을 가질 수 있음을 언급', 'SUPPLEMENTARY', 5),
 (1167, 226, 'SET DEFAULT가 자식의 외래키를 기본값으로 설정하는 옵션임을 제시', 'SUPPLEMENTARY', 6),
 
 -- 질문 227

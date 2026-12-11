@@ -2,6 +2,7 @@
 -- Chapter: 네트워크 (Chapter ID: 3)
 -- Topic: NETWORK
 -- Source: gravit-interview-contents-generator/output/2026-09-23/cs-network-unit06 (note_commit 4d6a66c)
+-- Updated: gravit-interview-contents-generator/output/2026-11-12-rework/cs-network-unit06 (note_commit 4d6a66c) ids output/2026-11-12-rework/applied-2026-12-02/ids/33/question-ids.json 165
 
 -- 면접 질문 생성
 INSERT INTO interview_question (id, topic, unit_id, difficulty, is_active, content, model_answer, audio_key)
@@ -23,8 +24,8 @@ VALUES
  '데이터 링크 계층은 OSI 7계층 중 2계층으로, 물리 계층 바로 위에 위치합니다. 상위 계층에서 받은 데이터를 프레임 단위로 나누고, MAC 주소로 송수신 장치를 구분하며, 오류 검출과 흐름 제어를 담당합니다. 이더넷은 LAN에서 가장 널리 사용되는 통신 기술로, 데이터 링크 계층과 물리 계층을 함께 포함합니다. 그래서 이더넷은 프레임 생성과 MAC 주소 기반 장치 식별 같은 데이터 링크 계층 기능뿐 아니라, 동축 케이블·트위스트 페어·광섬유 같은 여러 물리 매체와 10/100/1000Mbps 이상의 다양한 전송 속도까지 함께 다룹니다.',
  'interview-question/164.mp3'),
 (165, 'NETWORK', 33, 'EASY', true,
- '이더넷 프레임은 어떤 필드들로 구성되는지 순서대로 설명해 주세요.',
- '이더넷 프레임은 Preamble, SFD, 목적지 MAC 주소, 출발지 MAC 주소, Type/Length, 데이터, FCS 순으로 구성됩니다. 맨 앞의 Preamble은 7바이트로 수신 장치 동기화를 위한 신호 패턴을 제공하고, 뒤이은 1바이트 SFD는 프레임의 시작을 알립니다. 그다음 6바이트씩의 목적지 MAC 주소와 출발지 MAC 주소가 각각 수신 장치와 송신 장치의 고유 식별자로 들어갑니다. 2바이트 Type/Length 필드는 상위 계층 프로토콜 타입이나 데이터 길이를 나타내고, 데이터 필드에는 46~1500바이트의 실제 상위 계층 데이터가 실립니다. 마지막 4바이트 FCS는 오류 검출용 CRC 값으로, 전송 중 오류가 있었는지 확인하는 데 사용됩니다.',
+ '이더넷 프레임에 Preamble과 FCS 필드가 들어가는 이유는 무엇인가요?',
+ 'Preamble은 프레임 맨 앞에 붙는 필드로, 수신 장치 동기화를 위한 신호 패턴을 제공합니다. 그 뒤의 SFD는 프레임의 시작을 알립니다. FCS는 프레임 맨 끝에 붙는 필드로, 오류 검출용 CRC 값이 담깁니다. 이더넷은 이 FCS를 통해 전송 중 오류를 확인합니다.',
  'interview-question/165.mp3');
 
 -- 핵심 개념 생성
@@ -62,10 +63,7 @@ VALUES
 (842, 164, '이더넷이 동축 케이블·트위스트 페어·광섬유 등 여러 물리 매체를 지원함을 제시', 'SUPPLEMENTARY', 5),
 
 -- 질문 165
-(843, 165, '프레임 맨 앞에 Preamble과 SFD가 온다고 제시', 'ESSENTIAL', 1),
-(844, 165, '목적지 MAC 주소와 출발지 MAC 주소 필드가 포함된다고 언급', 'ESSENTIAL', 2),
-(845, 165, 'Type/Length가 상위 계층 프로토콜 타입 또는 데이터 길이를 나타낸다고 설명', 'ESSENTIAL', 3),
-(846, 165, '프레임 끝에 오류 검출용 FCS가 위치한다고 명시', 'ESSENTIAL', 4),
-(847, 165, 'Preamble이 수신 장치 동기화를 위한 신호 패턴이라고 서술', 'SUPPLEMENTARY', 5),
-(848, 165, '데이터 필드 크기가 46~1500바이트 범위임을 제시', 'SUPPLEMENTARY', 6),
-(849, 165, '목적지·출발지 MAC 주소가 각각 6바이트임을 명시', 'SUPPLEMENTARY', 7);
+(843, 165, 'Preamble이 수신 장치 동기화를 위한 신호 패턴을 제공한다고 설명', 'ESSENTIAL', 1),
+(844, 165, 'FCS를 통해 전송 중 오류를 확인한다고 설명', 'ESSENTIAL', 2),
+(845, 165, 'FCS에 담기는 값이 오류 검출용 CRC 값이라고 언급', 'SUPPLEMENTARY', 3),
+(846, 165, 'Preamble 뒤의 SFD가 프레임 시작을 알린다고 언급', 'SUPPLEMENTARY', 4);

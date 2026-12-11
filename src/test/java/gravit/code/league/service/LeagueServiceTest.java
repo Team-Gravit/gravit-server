@@ -1,6 +1,9 @@
 package gravit.code.league.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import gravit.code.league.domain.League;
+import gravit.code.league.dto.internal.CurrentSeasonDto;
 import gravit.code.league.dto.response.LeagueHomeResponse;
 import gravit.code.league.fixture.LeagueFixture;
 import gravit.code.season.domain.Season;
@@ -21,6 +24,7 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.time.Duration;
+import java.time.OffsetDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
@@ -42,6 +46,7 @@ class LeagueServiceTest {
     @Autowired LeagueFixture leagueFixture;
     @Autowired UserLeagueHistoryFixture historyFixture;
     @Autowired UserLeagueFixture userLeagueFixture;
+    @Autowired ObjectMapper objectMapper;
 
     private Season activeSeason;
     private Season closedSeason;
@@ -57,6 +62,42 @@ class LeagueServiceTest {
         user = userFixture.일반_유저(1);
         league = leagueFixture.골드_3();
         nextLeague = leagueFixture.실버_3();
+    }
+
+    @Nested
+    @DisplayName("리그 홈 시즌 정보")
+    class LeagueHomeCurrentSeason {
+
+        @Test
+        void 현재_시즌의_시작_종료_시각과_서버_시각을_KST_오프셋으로_응답한다() {
+            // given & when
+            LeagueHomeResponse result = leagueService.enterLeagueHome(user.getId());
+
+            // then
+            CurrentSeasonDto currentSeason = result.currentSeason();
+            assertSoftly(softly -> {
+                softly.assertThat(currentSeason.nowSeason()).isEqualTo("시즌 2025-S2");
+                softly.assertThat(currentSeason.seasonStartsAt()).isEqualTo(OffsetDateTime.parse("2025-01-01T00:00+09:00"));
+                softly.assertThat(currentSeason.seasonEndsAt()).isEqualTo(OffsetDateTime.parse("2025-05-01T00:00+09:00"));
+                softly.assertThat(currentSeason.serverNow()).isEqualTo(OffsetDateTime.parse("2025-08-05T12:00+09:00"));
+            });
+        }
+
+        @Test
+        void 시즌_시각은_JSON에서_KST_오프셋을_유지한다() throws Exception {
+            // given
+            LeagueHomeResponse result = leagueService.enterLeagueHome(user.getId());
+
+            // when
+            JsonNode currentSeason = objectMapper.readTree(objectMapper.writeValueAsString(result)).get("currentSeason");
+
+            // then
+            assertSoftly(softly -> {
+                softly.assertThat(currentSeason.get("seasonStartsAt").asText()).isEqualTo("2025-01-01T00:00:00+09:00");
+                softly.assertThat(currentSeason.get("seasonEndsAt").asText()).isEqualTo("2025-05-01T00:00:00+09:00");
+                softly.assertThat(currentSeason.get("serverNow").asText()).isEqualTo("2025-08-05T12:00:00+09:00");
+            });
+        }
     }
 
     @Nested
