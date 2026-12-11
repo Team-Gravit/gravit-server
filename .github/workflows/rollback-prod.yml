@@ -23,16 +23,20 @@ jobs:
             exit 1
           fi
 
+      - name: 도커 허브 로그인
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_HUB_USERNAME }}
+          password: ${{ secrets.DOCKER_HUB_PULL_TOKEN }}
+
+      # Hub REST API(hub.docker.com)는 private 저장소 조회에 Bearer 토큰이 필요해 Basic 인증(curl -u)으로는 태그를 찾지 못한다.
+      # 로그인한 docker CLI로 레지스트리의 매니페스트를 조회해 공개 여부와 상관없이 확인한다.
       - name: Docker Hub 이미지 존재 확인
         env:
           VERSION: ${{ github.event.inputs.version }}
           DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
-          DOCKER_HUB_PASSWORD: ${{ secrets.DOCKER_HUB_PASSWORD }}
         run: |
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
-            -u "$DOCKER_HUB_USERNAME:$DOCKER_HUB_PASSWORD" \
-            "https://hub.docker.com/v2/repositories/$DOCKER_HUB_USERNAME/gravit-server/tags/$VERSION/")
-          if [ "$STATUS" != "200" ]; then
+          if ! docker manifest inspect "$DOCKER_HUB_USERNAME/gravit-server:$VERSION" > /dev/null; then
             echo "오류: Docker Hub에 $VERSION 태그가 존재하지 않습니다."
             exit 1
           fi
@@ -55,17 +59,15 @@ jobs:
         env:
           VERSION: ${{ github.event.inputs.version }}
           DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
-          DOCKER_HUB_PASSWORD: ${{ secrets.DOCKER_HUB_PASSWORD }}
+          DOCKER_HUB_PULL_TOKEN: ${{ secrets.DOCKER_HUB_PULL_TOKEN }}
         with:
           host: ${{secrets.APPCENTER_SERVER_IP}}
           username: ${{secrets.APPCENTER_SERVER_USERNAME}}
           password: ${{secrets.APPCENTER_SERVER_PASSWORD}}
           port: ${{secrets.APPCENTER_SERVER_PORT}}
-          envs: VERSION,DOCKER_HUB_USERNAME,DOCKER_HUB_PASSWORD
+          envs: VERSION,DOCKER_HUB_USERNAME,DOCKER_HUB_PULL_TOKEN
           script: |
             cd /home/serverking/gravit/prod
-
-            echo "$DOCKER_HUB_PASSWORD" | docker login -u "$DOCKER_HUB_USERNAME" --password-stdin
 
             echo "DOCKER_HUB_USERNAME=$DOCKER_HUB_USERNAME" > .env
             echo "IMAGE_TAG=$VERSION" >> .env
@@ -76,7 +78,14 @@ jobs:
             # 중앙 모니터링 스택(Prometheus, Grafana)이 external로 참조하는 서비스 네트워크. compose도 external로 쓰므로 여기서 존재를 보장한다.
             docker network inspect prod_gravit-prod >/dev/null 2>&1 || docker network create prod_gravit-prod
 
-            docker-compose -f docker-compose-prod.yml pull gravit-server-prod || { echo "이미지 pull 실패. 롤백 중단."; exit 1; }
+            # 저장소를 private으로 바꿔도 받을 수 있게 읽기 전용 토큰으로 로그인한다. 공용 서버라 ~/.docker 대신 배포 디렉터리 전용 설정을 쓰고, pull이 끝나면 로그아웃해 토큰을 남기지 않는다.
+            # pull이 실패하면 서버에 남은 이전 이미지로 재기동되지 않게 중단한다.
+            DEPLOY_DOCKER_CONFIG="$PWD/.docker"
+            echo "$DOCKER_HUB_PULL_TOKEN" | DOCKER_CONFIG="$DEPLOY_DOCKER_CONFIG" docker login -u "$DOCKER_HUB_USERNAME" --password-stdin || { echo "Docker Hub 로그인 실패. 롤백 중단."; exit 1; }
+            PULL_EXIT=0
+            DOCKER_CONFIG="$DEPLOY_DOCKER_CONFIG" docker-compose -f docker-compose-prod.yml pull gravit-server-prod || PULL_EXIT=$?
+            DOCKER_CONFIG="$DEPLOY_DOCKER_CONFIG" docker logout > /dev/null 2>&1 || true
+            if [ "$PULL_EXIT" -ne 0 ]; then echo "이미지 pull 실패. 롤백 중단."; exit 1; fi
             docker-compose -f docker-compose-prod.yml up -d --no-deps --force-recreate gravit-server-prod
 
             # 지금 버전 외의 gravit-server 태그를 지운다. prod는 :latest를 쓰지 않으므로 남겨 두지 않는다.

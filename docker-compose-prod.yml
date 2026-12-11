@@ -18,11 +18,14 @@ services:
     environment:
       - TZ=Asia/Seoul
       - SPRING_PROFILES_ACTIVE=prod
+      # 시크릿은 이미지에 없다. 배포 잡이 secret/에 둔 application-{profile}.yml이 JAR 안 설정의 자리값을 덮어쓴다.
+      - SPRING_CONFIG_ADDITIONAL_LOCATION=file:/etc/gravit/
     networks:
       - gravit-prod
       - llm-net
     volumes:
       - ./logs:/var/log/spring
+      - ./secret:/etc/gravit:ro
     depends_on:
       gravit-redis-prod:
         condition: service_healthy
