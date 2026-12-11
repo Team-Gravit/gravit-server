@@ -4,8 +4,31 @@ description: GitHub Secrets 네이밍 규칙과 발급, 교체 절차
 
 # Secret Convention
 
-배포에 쓰이는 값은 GitHub Secrets에 두고, CD 워크플로의 `microsoft/variable-substitution` 단계에서
-`application-{profile}.yml`에 주입한다. 이 문서는 그 시크릿의 이름을 어떻게 짓고 어떻게 교체하는지를 정한다.
+배포에 쓰이는 값은 GitHub Secrets에 두고, CD 워크플로의 deploy 잡이 `infra/secret/application-secret.yml` 틀에
+`microsoft/variable-substitution`으로 채워 서버의 `secret/application-{profile}.yml`로 둔다. 컨테이너는 `secret/`을 `/etc/gravit`에
+읽기 전용으로 마운트하고(`SPRING_CONFIG_ADDITIONAL_LOCATION=file:/etc/gravit/`), 이 파일이 JAR 안 `application-{profile}.yml`의
+`${...}` 자리값을 덮어쓴다. 이미지에는 시크릿이 들어가지 않는다.
+이 문서는 그 시크릿을 어떻게 주입하고, 이름을 어떻게 짓고, 어떻게 교체하는지를 정한다.
+
+## 주입 규칙
+
+- build 잡은 Docker Hub 로그인 정보(`DOCKER_HUB_USERNAME`, `DOCKER_HUB_PASSWORD`) 외의 시크릿을 참조하지 않는다.
+  이미지는 공개 여부와 상관없이 시크릿이 없는 상태여야 한다
+- 시크릿을 추가할 때
+  1. `application-{profile}.yml`에 `${...}` 자리를 둔다
+  2. `infra/secret/application-secret.yml`에 같은 키를 같은 자리값으로 둔다
+  3. cd-dev.yml, cd-prod.yml deploy 잡의 `시크릿 설정 파일 생성` 단계 `env`에 키와 시크릿을 짝지어 넣는다
+  4. 시크릿을 등록한 뒤 머지한다
+- 틀에 키가 빠지면 그 값은 JAR 안 자리값으로 남아 기동이 실패한다. 반대로 `env`에만 있고 틀에 없으면 주입되지 않는다
+- Firebase 서비스 계정 키는 deploy 잡이 `secret/firebase_service_key.json`으로 두고, 앱은 `firebase.config.path`
+  (`file:/etc/gravit/firebase_service_key.json`)로 읽는다. 로컬 설정은 `classpath:firebase/firebase_service_key.json`처럼
+  `classpath:` 접두사를 붙인다. 접두사가 없으면 클래스패스에서 찾지 않아 기동이 실패한다
+- GitHub Secrets 값을 바꾼 뒤에는 재배포해야 서버 파일이 바뀐다. dev는 최근 `테스트 서버 CD` 실행을 Re-run,
+  prod는 `프로덕션 서버 CD`를 `workflow_dispatch`로 현재 버전 태그를 넣어 실행한다
+- Docker Hub 자격 증명은 둘로 나눈다
+  - `DOCKER_HUB_PASSWORD`: CI build 잡의 이미지 push 전용
+  - `DOCKER_HUB_PULL_TOKEN`: 읽기 전용(Read-only) Personal access token. 서버 pull과 롤백 태그 확인 전용.
+    서버는 공용이므로 배포 디렉터리의 `.docker`에 로그인했다가 pull 후 로그아웃한다
 
 ## 네이밍 규칙
 
