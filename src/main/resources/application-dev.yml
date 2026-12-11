@@ -158,7 +158,7 @@ admin:
 
 firebase:
   config:
-    path: firebase/firebase_service_key.json
+    path: file:/etc/gravit/firebase_service_key.json
 
 springdoc:
   server-url: https://grav-it-dev.inuappcenter.kr

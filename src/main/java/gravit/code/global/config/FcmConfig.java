@@ -8,7 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
-import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,7 +18,7 @@ import java.io.InputStream;
 public class FcmConfig {
 
     @Value("${firebase.config.path}")
-    private String configPath;
+    private Resource credentials;
 
     @Bean
     public FirebaseApp firebaseApp() throws IOException {
@@ -26,8 +26,7 @@ public class FcmConfig {
             return FirebaseApp.getInstance();
         }
 
-        ClassPathResource resource = new ClassPathResource(configPath);
-        try (InputStream credentialsStream = resource.getInputStream()) {
+        try (InputStream credentialsStream = credentials.getInputStream()) {
             FirebaseOptions options = FirebaseOptions.builder()
                     .setCredentials(GoogleCredentials.fromStream(credentialsStream))
                     .build();
