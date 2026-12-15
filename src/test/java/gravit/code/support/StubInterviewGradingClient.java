@@ -24,7 +24,7 @@ public class StubInterviewGradingClient extends InterviewGradingClient {
     private volatile Function<InterviewGradingInputDto, InterviewGradingJudgmentDto> responder = StubInterviewGradingClient::perfectJudgment;
 
     public StubInterviewGradingClient() {
-        super(null);
+        super(null, null);
     }
 
     @Override
