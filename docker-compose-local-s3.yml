@@ -1,0 +1,19 @@
+# 로컬 면접 음성 저장소(S3 호환 목 서버 adobe/s3mock).
+# MinIO 공식 이미지는 Docker Hub, quay.io에서 더 이상 받을 수 없어 S3Mock을 쓴다.
+# 실행: docker compose -f docker-compose-local-s3.yml up -d
+# 서버 설정(application.yml): aws.s3.endpoint=http://localhost:9090, aws.s3.bucket=gravit-interview-audio-local (키는 아무 값)
+# 한계: presigned URL 서명과 만료를 검증하지 않는다. 버킷 CORS는 요청 Origin을 그대로 허용한다.
+name: gravit-s3-local
+
+services:
+  s3mock:
+    image: adobe/s3mock:latest
+    container_name: gravit-s3mock-local
+    ports:
+      - "9090:9090"
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: gravit-interview-audio-local
+      COM_ADOBE_TESTING_S3MOCK_STORE_RETAIN_FILES_ON_EXIT: "true"
+      COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /data
+    volumes:
+      - ./s3mock_data_local:/data
