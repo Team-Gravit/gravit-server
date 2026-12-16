@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -25,7 +26,7 @@ public class InterviewGradingJudgmentParser {
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .build();
     private static final Pattern CODE_FENCE = Pattern.compile("^```(?:json)?\\s*(.*?)\\s*```$", Pattern.DOTALL);
-    private static final Pattern CONCEPT_NAME_PREFIX = Pattern.compile("^\\s*(?:-\\s*)?(?:\\[(?:ESSENTIAL|SUPPLEMENTARY)]\\s*)?");
+    private static final Pattern CONCEPT_NAME_PREFIX = Pattern.compile("^\\s*(?:-\\s+|-(?=\\[))?(?:\\[(?:ESSENTIAL|SUPPLEMENTARY)]\\s*)?");
 
     public Optional<InterviewGradingJudgmentDto> parse(String content) {
         if (content == null || content.isBlank()) {
@@ -37,6 +38,11 @@ public class InterviewGradingJudgmentParser {
         try {
             JsonNode node = LENIENT_MAPPER.readTree(json);
             InterviewGradingJudgmentDto judgment = LENIENT_MAPPER.treeToValue(node, InterviewGradingJudgmentDto.class);
+
+            if (!hasRequiredValues(judgment)) {
+                log.warn("면접 채점 응답 형식 오류 - 필수 값이 null");
+                return Optional.empty();
+            }
 
             return Optional.of(normalizeConceptNames(judgment));
         } catch (JacksonException e) {
@@ -51,11 +57,15 @@ public class InterviewGradingJudgmentParser {
         return matcher.matches() ? matcher.group(1) : content;
     }
 
-    private InterviewGradingJudgmentDto normalizeConceptNames(InterviewGradingJudgmentDto judgment) {
-        if (judgment.conceptJudgments() == null) {
-            return judgment;
-        }
+    private boolean hasRequiredValues(InterviewGradingJudgmentDto judgment) {
+        return judgment != null
+                && judgment.conceptJudgments() != null
+                && judgment.conceptJudgments().stream().allMatch(Objects::nonNull)
+                && judgment.wrongConcepts() != null
+                && judgment.structureLevel() != null;
+    }
 
+    private InterviewGradingJudgmentDto normalizeConceptNames(InterviewGradingJudgmentDto judgment) {
         List<InterviewConceptJudgmentDto> conceptJudgments = judgment.conceptJudgments().stream()
                 .map(this::normalizeConceptName)
                 .toList();
