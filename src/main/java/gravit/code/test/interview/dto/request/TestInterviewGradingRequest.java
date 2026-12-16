@@ -51,6 +51,6 @@ public record TestInterviewGradingRequest(
 
         InterviewInputType resolvedInputType = inputType == null ? InterviewInputType.TEXT : inputType;
 
-        return new InterviewGradingInputDto(questionContent, modelAnswer, inputConcepts, answerContent, resolvedInputType);
+        return new InterviewGradingInputDto(0, 0, 0, questionContent, modelAnswer, inputConcepts, answerContent, resolvedInputType);
     }
 }

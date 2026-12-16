@@ -22,10 +22,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -79,36 +81,65 @@ public class InterviewGradingFacade {
             Map<Long, InterviewQuestion> questionIdToQuestion,
             Map<Long, List<InterviewQuestionConcept>> questionIdToConcepts
     ) {
-        List<InterviewGradedAnswerDto> gradedAnswers = new ArrayList<>();
+        Map<Long, CompletableFuture<InterviewGradingJudgmentDto>> answerIdToJudgment = requestJudgments(sessionId, inputType, answers, questionIdToQuestion, questionIdToConcepts);
+
+        return answers.stream()
+                .map(answer -> scoreAnswer(
+                        answer,
+                        answerIdToJudgment.get(answer.getId()),
+                        questionIdToConcepts.getOrDefault(answer.getQuestionId(), List.of())
+                ))
+                .toList();
+    }
+
+    private Map<Long, CompletableFuture<InterviewGradingJudgmentDto>> requestJudgments(
+            long sessionId,
+            InterviewInputType inputType,
+            List<InterviewAnswer> answers,
+            Map<Long, InterviewQuestion> questionIdToQuestion,
+            Map<Long, List<InterviewQuestionConcept>> questionIdToConcepts
+    ) {
+        Map<Long, CompletableFuture<InterviewGradingJudgmentDto>> answerIdToJudgment = new HashMap<>();
 
         for (InterviewAnswer answer : answers) {
+            if (!answer.isAnswered()) {
+                continue;
+            }
+
             InterviewQuestion question = questionIdToQuestion.get(answer.getQuestionId());
             List<InterviewQuestionConcept> concepts = questionIdToConcepts.getOrDefault(answer.getQuestionId(), List.of());
 
-            gradedAnswers.add(gradeAnswer(sessionId, inputType, answer, question, concepts));
+            answerIdToJudgment.put(
+                    answer.getId(),
+                    interviewGradingService.judgeAsync(InterviewGradingInputDto.of(sessionId, answer, question, concepts, inputType))
+            );
         }
 
-        return gradedAnswers;
+        return answerIdToJudgment;
     }
 
-    private InterviewGradedAnswerDto gradeAnswer(
-            long sessionId,
-            InterviewInputType inputType,
+    private InterviewGradedAnswerDto scoreAnswer(
             InterviewAnswer answer,
-            InterviewQuestion question,
+            CompletableFuture<InterviewGradingJudgmentDto> judgment,
             List<InterviewQuestionConcept> concepts
     ) {
         if (!answer.isAnswered()) {
             return InterviewGradedAnswerDto.of(answer.getId(), InterviewScoreDto.noResponse());
         }
 
-        interviewSessionQueryService.getGradingSession(sessionId);
+        return InterviewGradedAnswerDto.of(answer.getId(), interviewScoringPolicy.score(awaitJudgment(judgment), concepts));
+    }
 
-        InterviewGradingJudgmentDto judgment = interviewGradingService.judge(
-                InterviewGradingInputDto.of(question, concepts, answer.getContent(), inputType)
-        );
+    private InterviewGradingJudgmentDto awaitJudgment(CompletableFuture<InterviewGradingJudgmentDto> judgment) {
+        try {
+            return judgment.join();
+        } catch (CompletionException e) {
+            if (e.getCause() instanceof RuntimeException cause) {
+                throw cause;
+            }
 
-        return InterviewGradedAnswerDto.of(answer.getId(), interviewScoringPolicy.score(judgment, concepts));
+            throw e;
+        }
     }
 
     private void save(
