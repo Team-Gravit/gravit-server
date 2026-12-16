@@ -46,7 +46,7 @@ public class InterviewGradingJudgmentParser {
 
             return Optional.of(normalizeConceptNames(judgment));
         } catch (JacksonException e) {
-            log.warn("면접 채점 응답 형식 오류 - {}", e.getOriginalMessage());
+            log.warn("면접 채점 응답 형식 오류 - {}", e.getClass().getSimpleName());
             return Optional.empty();
         }
     }
