@@ -110,6 +110,33 @@ class InterviewGradingJudgmentParserTest {
         }
 
         @Test
+        void 필수_값이_null이면_빈_값을_돌려준다() {
+            // given
+            String nullJudgment = "null";
+            String nullConceptJudgments = """
+                    {"conceptJudgments":null,"wrongConcepts":[],"structureLevel":"UNCLEAR",\
+                    "offTopic":false,"irrelevantStatementCount":0,"improvementSuggestion":"제안"}""";
+            String nullConceptElement = """
+                    {"conceptJudgments":[null],"wrongConcepts":[],"structureLevel":"UNCLEAR",\
+                    "offTopic":false,"irrelevantStatementCount":0,"improvementSuggestion":"제안"}""";
+            String nullWrongConcepts = """
+                    {"conceptJudgments":[],"wrongConcepts":null,"structureLevel":"UNCLEAR",\
+                    "offTopic":false,"irrelevantStatementCount":0,"improvementSuggestion":"제안"}""";
+            String nullStructureLevel = """
+                    {"conceptJudgments":[],"wrongConcepts":[],"structureLevel":null,\
+                    "offTopic":false,"irrelevantStatementCount":0,"improvementSuggestion":"제안"}""";
+
+            // when & then
+            assertSoftly(softly -> {
+                softly.assertThat(parser.parse(nullJudgment)).isEmpty();
+                softly.assertThat(parser.parse(nullConceptJudgments)).isEmpty();
+                softly.assertThat(parser.parse(nullConceptElement)).isEmpty();
+                softly.assertThat(parser.parse(nullWrongConcepts)).isEmpty();
+                softly.assertThat(parser.parse(nullStructureLevel)).isEmpty();
+            });
+        }
+
+        @Test
         void 잘린_응답이면_빈_값을_돌려준다() {
             // given
             String full = 응답(CONCEPT_NAME, SUGGESTION);
@@ -156,6 +183,23 @@ class InterviewGradingJudgmentParserTest {
 
             // then
             assertThat(result).map(this::첫_개념명).hasValue(CONCEPT_NAME);
+        }
+
+        @Test
+        void 개념명_자체의_선행_하이픈은_지우지_않는다() {
+            // given
+            String jvmOption = "-XX:MaxMetaspaceSize로 메타스페이스 상한을 지정하는 대응을 제시";
+            String nodeFlag = "--trace-gc로 Mark-Sweep 후에도 힙이 줄지 않으면 누수를 의심한다고 언급";
+            String negativeNumber = "-5부터 256까지의 정수는 미리 생성해 공유하는 작은 정수 캐싱을 설명";
+
+            // when & then
+            assertSoftly(softly -> {
+                softly.assertThat(parser.parse(응답(jvmOption, SUGGESTION))).map(this::첫_개념명).hasValue(jvmOption);
+                softly.assertThat(parser.parse(응답(nodeFlag, SUGGESTION))).map(this::첫_개념명).hasValue(nodeFlag);
+                softly.assertThat(parser.parse(응답(negativeNumber, SUGGESTION))).map(this::첫_개념명).hasValue(negativeNumber);
+                softly.assertThat(parser.parse(응답("- " + jvmOption, SUGGESTION))).map(this::첫_개념명).hasValue(jvmOption);
+                softly.assertThat(parser.parse(응답("-[ESSENTIAL] " + CONCEPT_NAME, SUGGESTION))).map(this::첫_개념명).hasValue(CONCEPT_NAME);
+            });
         }
 
         @Test
