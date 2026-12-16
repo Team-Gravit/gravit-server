@@ -10,6 +10,8 @@
 {concepts}
 </concepts>
 
-<answer>
+<answer input="{inputType}">
 {answerContent}
 </answer>
+
+{format}

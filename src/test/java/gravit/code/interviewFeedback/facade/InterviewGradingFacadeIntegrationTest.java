@@ -3,6 +3,7 @@ package gravit.code.interviewFeedback.facade;
 import gravit.code.global.exception.domain.CustomErrorCode;
 import gravit.code.global.exception.domain.RestApiException;
 import gravit.code.interview.domain.InterviewAnswer;
+import gravit.code.interview.domain.InterviewInputType;
 import gravit.code.interview.domain.InterviewSession;
 import gravit.code.interview.domain.InterviewSessionStatus;
 import gravit.code.interview.repository.InterviewAnswerRepository;
@@ -263,6 +264,27 @@ class InterviewGradingFacadeIntegrationTest {
                 softly.assertThat(firstInput.concepts()).hasSize(1);
                 softly.assertThat(firstInput.concepts().get(0).name()).isEqualTo(TOPICS.get(0).getDisplayName() + CONCEPT_SUFFIX);
                 softly.assertThat(firstInput.answerContent()).isEqualTo(CONTENT_PREFIX + 1);
+                softly.assertThat(firstInput.inputType()).isEqualTo(InterviewInputType.TEXT);
+            });
+        }
+
+        @Test
+        void 음성_세션이면_판정_입력에_입력_방식을_VOICE로_넘긴다() {
+            // given
+            InterviewSession session = interviewSessionRepository.save(
+                    상태_세션(USER_ID, InterviewSessionStatus.GRADING, InterviewInputType.VOICE)
+            );
+            답안_저장(session.getId(), 저장된_문제_5개(), QUESTION_COUNT);
+
+            // when
+            interviewGradingFacade.grade(session.getId());
+
+            // then
+            assertSoftly(softly -> {
+                softly.assertThat(세션(session.getId()).getStatus()).isEqualTo(InterviewSessionStatus.COMPLETED);
+                softly.assertThat(stubInterviewGradingClient.inputs())
+                        .hasSize(QUESTION_COUNT)
+                        .allSatisfy(input -> assertThat(input.inputType()).isEqualTo(InterviewInputType.VOICE));
             });
         }
 

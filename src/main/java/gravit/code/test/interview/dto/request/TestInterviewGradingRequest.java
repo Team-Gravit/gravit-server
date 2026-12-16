@@ -1,5 +1,6 @@
 package gravit.code.test.interview.dto.request;
 
+import gravit.code.interview.domain.InterviewInputType;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradingConceptDto;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradingInputDto;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -35,13 +36,21 @@ public record TestInterviewGradingRequest(
                 example = "퀵 정렬은 피벗을 기준으로 작은 값과 큰 값을 나누며 정렬합니다. 평균 시간복잡도는 O(n log n)입니다."
         )
         @NotBlank
-        String answerContent
+        String answerContent,
+
+        @Schema(
+                description = "답변 입력 방식. 비우면 TEXT",
+                example = "TEXT"
+        )
+        InterviewInputType inputType
 ) {
     public InterviewGradingInputDto toInput() {
         List<InterviewGradingConceptDto> inputConcepts = concepts.stream()
                 .map(concept -> new InterviewGradingConceptDto(concept.name(), concept.type()))
                 .toList();
 
-        return new InterviewGradingInputDto(questionContent, modelAnswer, inputConcepts, answerContent);
+        InterviewInputType resolvedInputType = inputType == null ? InterviewInputType.TEXT : inputType;
+
+        return new InterviewGradingInputDto(questionContent, modelAnswer, inputConcepts, answerContent, resolvedInputType);
     }
 }

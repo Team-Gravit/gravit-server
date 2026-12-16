@@ -45,6 +45,9 @@ out/
 ### Volume ###
 postgres_data_local
 redis_data_local
+# 로컬 테스트 전용(LLM 게이트웨이, S3 목 서버, 작업 메모). 공유용 LLM 규격은 Team-Gravit/gravit-llm-gateway의 local/
+local/
+s3mock_data_local
 logs
 grafana_data
 pgadmin_data_local

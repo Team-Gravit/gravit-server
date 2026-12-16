@@ -2,6 +2,8 @@ package gravit.code.interviewFeedback.facade;
 
 import gravit.code.global.annotation.Facade;
 import gravit.code.interview.domain.InterviewAnswer;
+import gravit.code.interview.domain.InterviewInputType;
+import gravit.code.interview.domain.InterviewSession;
 import gravit.code.interview.service.InterviewAnswerQueryService;
 import gravit.code.interview.service.InterviewSessionCommandService;
 import gravit.code.interview.service.InterviewSessionQueryService;
@@ -44,7 +46,7 @@ public class InterviewGradingFacade {
 
     public void grade(long sessionId) {
         try {
-            interviewSessionQueryService.getGradingSession(sessionId);
+            InterviewSession session = interviewSessionQueryService.getGradingSession(sessionId);
 
             List<InterviewAnswer> answers = interviewAnswerQueryService.getAllBySessionId(sessionId);
 
@@ -56,7 +58,7 @@ public class InterviewGradingFacade {
 
             Map<Long, List<InterviewQuestionConcept>> questionIdToConcepts = interviewQuestionQueryService.getQuestionIdToConcepts(questionIds);
 
-            List<InterviewGradedAnswerDto> gradedAnswers = gradeAnswers(sessionId, answers, questionIdToQuestion, questionIdToConcepts);
+            List<InterviewGradedAnswerDto> gradedAnswers = gradeAnswers(sessionId, session.getInputType(), answers, questionIdToQuestion, questionIdToConcepts);
 
             List<InterviewScoreDto> scores = gradedAnswers.stream()
                     .map(InterviewGradedAnswerDto::score)
@@ -72,6 +74,7 @@ public class InterviewGradingFacade {
 
     private List<InterviewGradedAnswerDto> gradeAnswers(
             long sessionId,
+            InterviewInputType inputType,
             List<InterviewAnswer> answers,
             Map<Long, InterviewQuestion> questionIdToQuestion,
             Map<Long, List<InterviewQuestionConcept>> questionIdToConcepts
@@ -82,7 +85,7 @@ public class InterviewGradingFacade {
             InterviewQuestion question = questionIdToQuestion.get(answer.getQuestionId());
             List<InterviewQuestionConcept> concepts = questionIdToConcepts.getOrDefault(answer.getQuestionId(), List.of());
 
-            gradedAnswers.add(gradeAnswer(sessionId, answer, question, concepts));
+            gradedAnswers.add(gradeAnswer(sessionId, inputType, answer, question, concepts));
         }
 
         return gradedAnswers;
@@ -90,6 +93,7 @@ public class InterviewGradingFacade {
 
     private InterviewGradedAnswerDto gradeAnswer(
             long sessionId,
+            InterviewInputType inputType,
             InterviewAnswer answer,
             InterviewQuestion question,
             List<InterviewQuestionConcept> concepts
@@ -101,7 +105,7 @@ public class InterviewGradingFacade {
         interviewSessionQueryService.getGradingSession(sessionId);
 
         InterviewGradingJudgmentDto judgment = interviewGradingService.judge(
-                InterviewGradingInputDto.of(question, concepts, answer.getContent())
+                InterviewGradingInputDto.of(question, concepts, answer.getContent(), inputType)
         );
 
         return InterviewGradedAnswerDto.of(answer.getId(), interviewScoringPolicy.score(judgment, concepts));
