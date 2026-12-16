@@ -53,6 +53,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static gravit.code.global.exception.domain.CustomErrorCode.INTERVIEW_SESSION_ALREADY_SUBMITTED;
 import static gravit.code.interview.fixture.InterviewSessionFixture.상태_세션;
@@ -187,8 +188,11 @@ class InterviewGradingFacadeIntegrationTest {
             long userId,
             long sessionId
     ) {
+        AtomicBoolean abandoned = new AtomicBoolean();
         stubInterviewGradingClient.respondWith(input -> {
-            interviewSessionCommandService.abandon(userId, sessionId);
+            if (abandoned.compareAndSet(false, true)) {
+                interviewSessionCommandService.abandon(userId, sessionId);
+            }
             return StubInterviewGradingClient.perfectJudgment(input);
         });
     }
@@ -197,8 +201,11 @@ class InterviewGradingFacadeIntegrationTest {
             long userId,
             long sessionId
     ) {
+        AtomicBoolean abandoned = new AtomicBoolean();
         stubInterviewGradingClient.respondWith(input -> {
-            interviewSessionCommandService.abandon(userId, sessionId);
+            if (abandoned.compareAndSet(false, true)) {
+                interviewSessionCommandService.abandon(userId, sessionId);
+            }
             throw new RestApiException(CustomErrorCode.INTERVIEW_GRADING_FAILED);
         });
     }
@@ -240,7 +247,10 @@ class InterviewGradingFacadeIntegrationTest {
             // then
             InterviewSession graded = 세션(session.getId());
             List<InterviewFeedback> feedbacks = interviewFeedbackRepository.findAll();
-            InterviewGradingInputDto firstInput = stubInterviewGradingClient.inputs().get(0);
+            InterviewGradingInputDto firstInput = stubInterviewGradingClient.inputs().stream()
+                    .filter(input -> input.displayOrder() == 1)
+                    .findFirst()
+                    .orElseThrow();
             InterviewQuestion firstQuestion = questions.get(0);
             assertSoftly(softly -> {
                 softly.assertThat(graded.getStatus()).isEqualTo(InterviewSessionStatus.COMPLETED);
@@ -265,6 +275,29 @@ class InterviewGradingFacadeIntegrationTest {
                 softly.assertThat(firstInput.concepts().get(0).name()).isEqualTo(TOPICS.get(0).getDisplayName() + CONCEPT_SUFFIX);
                 softly.assertThat(firstInput.answerContent()).isEqualTo(CONTENT_PREFIX + 1);
                 softly.assertThat(firstInput.inputType()).isEqualTo(InterviewInputType.TEXT);
+                softly.assertThat(firstInput.sessionId()).isEqualTo(session.getId());
+            });
+        }
+
+        @Test
+        void 답변한_문항의_판정을_동시에_요청한다() {
+            // given
+            InterviewSession session = 채점중_세션();
+            답안_저장(session.getId(), 저장된_문제_5개(), QUESTION_COUNT);
+            CountDownLatch allRequested = new CountDownLatch(QUESTION_COUNT);
+            stubInterviewGradingClient.respondWith(input -> {
+                allRequested.countDown();
+                대기(allRequested);
+                return StubInterviewGradingClient.perfectJudgment(input);
+            });
+
+            // when
+            interviewGradingFacade.grade(session.getId());
+
+            // then
+            assertSoftly(softly -> {
+                softly.assertThat(세션(session.getId()).getStatus()).isEqualTo(InterviewSessionStatus.COMPLETED);
+                softly.assertThat(interviewFeedbackRepository.count()).isEqualTo(QUESTION_COUNT);
             });
         }
 
@@ -377,7 +410,7 @@ class InterviewGradingFacadeIntegrationTest {
             assertSoftly(softly -> {
                 softly.assertThat(세션(session.getId()).getStatus()).isEqualTo(InterviewSessionStatus.GRADING_FAILED);
                 softly.assertThat(interviewFeedbackRepository.count()).isZero();
-                softly.assertThat(stubInterviewGradingClient.callCount()).isEqualTo(3);
+                softly.assertThat(stubInterviewGradingClient.callCount()).isEqualTo(QUESTION_COUNT);
             });
         }
 
@@ -423,7 +456,7 @@ class InterviewGradingFacadeIntegrationTest {
         }
 
         @Test
-        void 판정_도중_취소되면_남은_문항을_판정하지_않고_피드백_없이_취소로_남는다() {
+        void 판정_도중_취소되면_판정_결과를_버리고_피드백_없이_취소로_남는다() {
             // given
             InterviewSession session = 채점중_세션();
             답안_저장(session.getId(), 저장된_문제_5개(), QUESTION_COUNT);
@@ -439,7 +472,6 @@ class InterviewGradingFacadeIntegrationTest {
                 softly.assertThat(abandoned.getAccuracyScore()).isZero();
                 softly.assertThat(abandoned.getDeliveryScore()).isZero();
                 softly.assertThat(interviewFeedbackRepository.count()).isZero();
-                softly.assertThat(stubInterviewGradingClient.callCount()).isEqualTo(1);
             });
         }
 

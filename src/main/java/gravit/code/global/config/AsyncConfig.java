@@ -41,6 +41,21 @@ public class AsyncConfig {
         return executor;
     }
 
+    @Bean(name = "interviewJudgeAsync")
+    public Executor interviewJudgeAsyncExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+
+        executor.setCorePoolSize(5);
+        executor.setMaxPoolSize(5);
+        executor.setQueueCapacity(50);
+        executor.setKeepAliveSeconds(60);
+        executor.setAllowCoreThreadTimeOut(true);
+        executor.setThreadNamePrefix("InterviewJudgeAsync - ");
+        executor.initialize();
+
+        return executor;
+    }
+
     @Bean(name = "interviewTranscriptionAsync")
     public Executor interviewTranscriptionAsyncExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
