@@ -9,13 +9,22 @@ import gravit.code.interviewQuestion.domain.InterviewConceptType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.metadata.ChatResponseMetadata;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.openai.autoconfigure.OpenAiChatProperties;
+import org.springframework.ai.retry.NonTransientAiException;
+import org.springframework.ai.retry.TransientAiException;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.web.client.ResourceAccessException;
 
+import java.net.http.HttpTimeoutException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -28,7 +37,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 @DisplayName("InterviewGradingClient")
+@ExtendWith(OutputCaptureExtension.class)
 class InterviewGradingClientTest {
+
+    private static final String REQUESTED_MODEL = "codex-terra";
+    private static final String FALLBACK_MODEL = "gemini-3.5-flash-lite";
+    private static final String ERROR_BODY = "upstream-secret-body";
 
     private static final String ESSENTIAL_NAME = "피벗을 기준으로 분할";
     private static final String SUPPLEMENTARY_NAME = "평균 시간복잡도 O(n log n)";
@@ -40,6 +54,9 @@ class InterviewGradingClientTest {
 
     private static InterviewGradingInputDto 입력(InterviewInputType inputType) {
         return new InterviewGradingInputDto(
+                1L,
+                10L,
+                1,
                 "퀵 정렬을 설명해 주세요.",
                 "피벗을 기준으로 분할하고 재귀적으로 정렬한다.",
                 List.of(
@@ -51,31 +68,40 @@ class InterviewGradingClientTest {
         );
     }
 
-    private static Supplier<String> 응답(String content) {
-        return () -> content;
+    private static Supplier<ChatResponse> 응답(String content) {
+        return 모델_응답(content, REQUESTED_MODEL);
     }
 
-    private static Supplier<String> 호출_실패() {
+    private static Supplier<ChatResponse> 모델_응답(
+            String content,
+            String model
+    ) {
+        return () -> new ChatResponse(
+                List.of(new Generation(new AssistantMessage(content))),
+                ChatResponseMetadata.builder().model(model).build()
+        );
+    }
+
+    private static Supplier<ChatResponse> 호출_실패(RuntimeException exception) {
         return () -> {
-            throw new IllegalStateException("gateway down");
+            throw exception;
         };
     }
 
     private static class ScriptedChatModel implements ChatModel {
 
-        private final Deque<Supplier<String>> responses;
+        private final Deque<Supplier<ChatResponse>> responses;
         private final List<Prompt> prompts = new ArrayList<>();
 
         @SafeVarargs
-        private ScriptedChatModel(Supplier<String>... responses) {
+        private ScriptedChatModel(Supplier<ChatResponse>... responses) {
             this.responses = new ArrayDeque<>(List.of(responses));
         }
 
         @Override
         public ChatResponse call(Prompt prompt) {
             prompts.add(prompt);
-            String content = responses.removeFirst().get();
-            return new ChatResponse(List.of(new Generation(new AssistantMessage(content))));
+            return responses.removeFirst().get();
         }
 
         private int callCount() {
@@ -88,7 +114,20 @@ class InterviewGradingClientTest {
     }
 
     private static InterviewGradingClient 클라이언트(ChatModel chatModel) {
-        return new InterviewGradingClient(new InterviewGradingJudgmentParser(), ChatClient.create(chatModel));
+        OpenAiChatProperties chatProperties = new OpenAiChatProperties();
+        chatProperties.getOptions().setModel(REQUESTED_MODEL);
+
+        return new InterviewGradingClient(new InterviewGradingJudgmentParser(), ChatClient.create(chatModel), chatProperties);
+    }
+
+    private static void 채점_실패를_던진다(
+            InterviewGradingClient client,
+            InterviewGradingInputDto input
+    ) {
+        assertThatThrownBy(() -> client.judge(input))
+                .isInstanceOf(RestApiException.class)
+                .extracting(e -> ((RestApiException) e).getErrorCode())
+                .isEqualTo(INTERVIEW_GRADING_FAILED);
     }
 
     @Nested
@@ -129,28 +168,150 @@ class InterviewGradingClientTest {
         void 두_번_모두_형식_오류면_채점_실패를_던진다() {
             // given
             ScriptedChatModel chatModel = new ScriptedChatModel(응답(INVALID_RESPONSE), 응답(INVALID_RESPONSE));
-            InterviewGradingClient client = 클라이언트(chatModel);
 
             // when & then
-            assertThatThrownBy(() -> client.judge(입력(InterviewInputType.TEXT)))
-                    .isInstanceOf(RestApiException.class)
-                    .extracting(e -> ((RestApiException) e).getErrorCode())
-                    .isEqualTo(INTERVIEW_GRADING_FAILED);
+            채점_실패를_던진다(클라이언트(chatModel), 입력(InterviewInputType.TEXT));
             assertThat(chatModel.callCount()).isEqualTo(2);
         }
 
         @Test
-        void 호출_자체가_실패하면_다시_요청하지_않고_채점_실패를_던진다() {
+        void 형식_오류_다음_호출_실패면_합계_두_번으로_끝난다() {
             // given
-            ScriptedChatModel chatModel = new ScriptedChatModel(호출_실패(), 응답(VALID_RESPONSE));
-            InterviewGradingClient client = 클라이언트(chatModel);
+            ScriptedChatModel chatModel = new ScriptedChatModel(
+                    응답(INVALID_RESPONSE),
+                    호출_실패(new TransientAiException("HTTP 503 - " + ERROR_BODY)),
+                    응답(VALID_RESPONSE)
+            );
 
             // when & then
-            assertThatThrownBy(() -> client.judge(입력(InterviewInputType.TEXT)))
-                    .isInstanceOf(RestApiException.class)
-                    .extracting(e -> ((RestApiException) e).getErrorCode())
-                    .isEqualTo(INTERVIEW_GRADING_FAILED);
+            채점_실패를_던진다(클라이언트(chatModel), 입력(InterviewInputType.TEXT));
+            assertThat(chatModel.callCount()).isEqualTo(2);
+        }
+    }
+
+    @Nested
+    @DisplayName("호출이 실패할 때")
+    class CallFailure {
+
+        @Test
+        void 서버_오류_다음_정상_응답이면_다시_요청해_판정을_돌려준다() {
+            // given
+            ScriptedChatModel chatModel = new ScriptedChatModel(
+                    호출_실패(new TransientAiException("HTTP 503 - " + ERROR_BODY)),
+                    응답(VALID_RESPONSE)
+            );
+
+            // when
+            InterviewGradingJudgmentDto result = 클라이언트(chatModel).judge(입력(InterviewInputType.TEXT));
+
+            // then
+            assertSoftly(softly -> {
+                softly.assertThat(result.conceptJudgments().get(0).name()).isEqualTo(ESSENTIAL_NAME);
+                softly.assertThat(chatModel.callCount()).isEqualTo(2);
+            });
+        }
+
+        @Test
+        void 한도_초과가_계속되면_두_번_요청하고_채점_실패를_던진다() {
+            // given
+            ScriptedChatModel chatModel = new ScriptedChatModel(
+                    호출_실패(new NonTransientAiException("HTTP 429 - " + ERROR_BODY)),
+                    호출_실패(new NonTransientAiException("HTTP 429 - " + ERROR_BODY))
+            );
+
+            // when & then
+            채점_실패를_던진다(클라이언트(chatModel), 입력(InterviewInputType.TEXT));
+            assertThat(chatModel.callCount()).isEqualTo(2);
+        }
+
+        @Test
+        void 타임아웃이면_다시_요청한다() {
+            // given
+            ScriptedChatModel chatModel = new ScriptedChatModel(
+                    호출_실패(new ResourceAccessException("I/O error", new HttpTimeoutException("request timed out"))),
+                    응답(VALID_RESPONSE)
+            );
+
+            // when
+            클라이언트(chatModel).judge(입력(InterviewInputType.TEXT));
+
+            // then
+            assertThat(chatModel.callCount()).isEqualTo(2);
+        }
+
+        @Test
+        void 한도_초과_외_4xx면_다시_요청하지_않는다() {
+            // given
+            ScriptedChatModel chatModel = new ScriptedChatModel(
+                    호출_실패(new NonTransientAiException("HTTP 401 - " + ERROR_BODY)),
+                    응답(VALID_RESPONSE)
+            );
+
+            // when & then
+            채점_실패를_던진다(클라이언트(chatModel), 입력(InterviewInputType.TEXT));
             assertThat(chatModel.callCount()).isEqualTo(1);
+        }
+
+        @Test
+        void 분류할_수_없는_실패면_다시_요청하지_않는다() {
+            // given
+            ScriptedChatModel chatModel = new ScriptedChatModel(
+                    호출_실패(new IllegalStateException(ERROR_BODY)),
+                    응답(VALID_RESPONSE)
+            );
+
+            // when & then
+            채점_실패를_던진다(클라이언트(chatModel), 입력(InterviewInputType.TEXT));
+            assertThat(chatModel.callCount()).isEqualTo(1);
+        }
+
+        @Test
+        void 실패_로그에_원인과_상태_코드를_남기고_응답_본문은_남기지_않는다(CapturedOutput output) {
+            // given
+            ScriptedChatModel chatModel = new ScriptedChatModel(
+                    호출_실패(new NonTransientAiException("HTTP 429 - " + ERROR_BODY)),
+                    호출_실패(new TransientAiException("HTTP 503 - " + ERROR_BODY))
+            );
+
+            // when
+            채점_실패를_던진다(클라이언트(chatModel), 입력(InterviewInputType.TEXT));
+
+            // then
+            assertSoftly(softly -> {
+                softly.assertThat(output.getOut()).contains("failureType: RATE_LIMIT, status: 429");
+                softly.assertThat(output.getOut()).contains("failureType: SERVER_ERROR, status: 503");
+                softly.assertThat(output.getOut()).contains("면접 채점 판정 실패 - sessionId: 1, answerId: 10, order: 1, attempts: 2, failureType: SERVER_ERROR");
+                softly.assertThat(output.getAll()).doesNotContain(ERROR_BODY);
+            });
+        }
+    }
+
+    @Nested
+    @DisplayName("응답 모델을 기록할 때")
+    class RespondedModel {
+
+        @Test
+        void 요청_별칭과_다른_모델이_답하면_fallback_경고를_남긴다(CapturedOutput output) {
+            // given
+            ScriptedChatModel chatModel = new ScriptedChatModel(모델_응답(VALID_RESPONSE, FALLBACK_MODEL));
+
+            // when
+            클라이언트(chatModel).judge(입력(InterviewInputType.TEXT));
+
+            // then
+            assertThat(output.getOut()).contains("면접 채점 fallback 모델 응답", "requestedModel: " + REQUESTED_MODEL, "respondedModel: " + FALLBACK_MODEL);
+        }
+
+        @Test
+        void 요청_별칭이_답하면_fallback_경고를_남기지_않는다(CapturedOutput output) {
+            // given
+            ScriptedChatModel chatModel = new ScriptedChatModel(응답(VALID_RESPONSE));
+
+            // when
+            클라이언트(chatModel).judge(입력(InterviewInputType.TEXT));
+
+            // then
+            assertThat(output.getOut()).doesNotContain("면접 채점 fallback 모델 응답");
         }
     }
 
@@ -195,6 +356,9 @@ class InterviewGradingClientTest {
             // given
             ScriptedChatModel chatModel = new ScriptedChatModel(응답(VALID_RESPONSE));
             InterviewGradingInputDto input = new InterviewGradingInputDto(
+                    1L,
+                    10L,
+                    1,
                     "질문",
                     "모범답안",
                     List.of(new InterviewGradingConceptDto(ESSENTIAL_NAME, InterviewConceptType.ESSENTIAL)),
