@@ -1,5 +1,7 @@
 package gravit.code.test.season;
 
+import gravit.code.season.calendar.SeasonCalendar;
+import gravit.code.season.calendar.dto.SeasonDto;
 import gravit.code.season.infrastructure.RedisSeasonClosedCache;
 import gravit.code.season.infrastructure.RedisSeasonPopupSeenStore;
 import gravit.code.test.season.docs.TestSeasonCleanControllerDocs;
@@ -29,6 +31,8 @@ public class TestSeasonCleanController implements TestSeasonCleanControllerDocs 
 
     private final UserLeagueHistoryRepository userLeagueHistoryRepository;
 
+    private final SeasonCalendar seasonCalendar;
+
     private final RedisTemplate<String, String> redisTemplate;
 
     @PostMapping("/season/clean")
@@ -47,9 +51,14 @@ public class TestSeasonCleanController implements TestSeasonCleanControllerDocs 
                         "DELETE FROM season WHERE id <> 1")
                 .executeUpdate();
 
+        SeasonDto currentSeason = seasonCalendar.currentSeason();
         int seasonsUpdateStatus = em.createNativeQuery(
-                "UPDATE season SET status = 'ACTIVE' WHERE id = 1"
-        ).executeUpdate();
+                "UPDATE season SET status = 'ACTIVE', season_key = :seasonKey, starts_at = :startsAt, ends_at = :endsAt WHERE id = 1"
+        )
+                .setParameter("seasonKey", currentSeason.seasonKey())
+                .setParameter("startsAt", currentSeason.startsAt())
+                .setParameter("endsAt", currentSeason.endsAt())
+                .executeUpdate();
 
         cleanSeasonRelatedCache();
 

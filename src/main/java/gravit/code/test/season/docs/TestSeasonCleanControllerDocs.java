@@ -13,7 +13,8 @@ public interface TestSeasonCleanControllerDocs {
     @Operation(
             summary = "[테스트] 시즌/리그 초기화",
             description = "user_league 를 시즌 1로 되돌리고, user_league_history 를 비우며, id≠1 시즌을 삭제합니다.<br>"
-                    + "시즌 1의 status 를 ACTIVE 로 되돌리고, 시즌 관련 Redis 캐시(lastClosedSeasonId·season:seen:*)도 삭제합니다."
+                    + "시즌 1의 status 를 ACTIVE 로 되돌리고 시즌 키, 시작, 종료 시각을 현재 달력 시즌으로 맞춥니다.<br>"
+                    + "시즌 관련 Redis 캐시(lastClosedSeasonId·season:seen:*)도 삭제합니다."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "✅ 초기화 성공")

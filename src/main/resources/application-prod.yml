@@ -142,10 +142,6 @@ token:
     storage-key-prefix: "refreshToken:"
     expire-time: 14d
 
-scheduler:
-  season:
-    rollover-cron: "0 0 0 * * MON"
-
 auth:
   cookie:
     same-site: Lax
