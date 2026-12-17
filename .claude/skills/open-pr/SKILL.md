@@ -1,10 +1,10 @@
 ---
 name: open-pr
 description: |
-  PR을 생성한다. PULL_REQUEST_TEMPLATE.md 규격에 맞춰 본문을 작성하고, 담당자와 리뷰어를 지정해 gh pr create를 실행한다.
+  PR을 생성한다. PULL_REQUEST_TEMPLATE.md 규격에 맞춰 본문을 작성하고, 담당자와 리뷰어, type 라벨을 지정해 gh pr create를 실행한다.
   Trigger: "PR 날려줘", "PR 만들어줘", "PR 생성해줘", "PR 올려줘"
   Do NOT use for: 커밋 생성(직접 git commit), 브랜치 생성, 코드 리뷰
-  Boundary: PR 생성과 담당자, 리뷰어 지정까지만 수행한다. 머지와 코드 리뷰는 범위 밖이다.
+  Boundary: PR 생성과 담당자, 리뷰어, 라벨 지정까지만 수행한다. 머지와 코드 리뷰는 범위 밖이다.
 allowed-tools: Bash(git *), Bash(gh *), Read, Write
 model: sonnet
 effort: xhigh
@@ -115,14 +115,20 @@ Phase 1에서 파악한 변경이 성능 개선이면 위 규칙에 아래를 �
    - 담당자: 호출자 본인(`@me`)
    - 리뷰어: `.claude/spec/git-convention.md`의 팀 로스터에서 호출자를 제외한 나머지
    - 호출자가 로스터에 없으면 리뷰어 지정을 건너뛰고, 그 사실을 보고에 남겨라
-4. 본문은 스크래치 파일에 저장한 뒤 `--body-file`로 넘겨라 (긴 본문의 셸 이스케이프 사고를 막는다).
-5. 다음 명령으로 PR을 생성하라:
+4. 라벨을 정하라:
+   - PR 제목의 type에 대응하는 라벨을 `.claude/spec/git-convention.md`의 커밋 타입 표(이슈 라벨 칸)에서 찾는다.
+     (예: `fix:` → `🔨 Fix`, `refactor:` → `🧹Refactor`, `chore:` → `⚡️Chore`)
+   - 라벨 이름은 이모지와 공백까지 표의 값과 정확히 같아야 한다. 확신이 없으면 `gh label list`로 확인하라.
+5. 본문은 스크래치 파일에 저장한 뒤 `--body-file`로 넘겨라 (긴 본문의 셸 이스케이프 사고를 막는다).
+6. 다음 명령으로 PR을 생성하라:
    ```bash
    gh pr create --title "{제목}" --body-file {본문파일} --base {대상 브랜치} \
-     --assignee @me --reviewer {리뷰어1},{리뷰어2}
+     --assignee @me --reviewer {리뷰어1},{리뷰어2} --label "{라벨}"
    ```
    - `--reviewer`가 실패해도 PR 생성 자체는 되돌리지 마라. `gh pr edit {번호} --add-reviewer {리뷰어}`로 1회 재시도하고,
      그래도 실패하면 실패 사실을 보고에 남겨라 (권한이 없는 계정일 수 있다).
+   - 라벨이 저장소에 없어 생성이 실패하면 `--label` 없이 다시 생성한 뒤, 라벨을 달지 못한 사실을 보고에 남겨라.
+     라벨을 새로 만들지 마라.
 
 > 다음 Phase 조건: PR이 생성되었을 때
 
