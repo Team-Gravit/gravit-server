@@ -113,6 +113,7 @@ token:
     expire-time: 14d
 
 scheduler:
+  enabled: false
   season:
     rollover-cron: "-"
   league-ranking:
