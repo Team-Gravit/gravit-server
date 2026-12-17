@@ -40,7 +40,7 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 @ExtendWith(OutputCaptureExtension.class)
 class InterviewGradingClientTest {
 
-    private static final String REQUESTED_MODEL = "codex-terra";
+    private static final String REQUESTED_MODEL = "interview-grading";
     private static final String FALLBACK_MODEL = "gemini-3.5-flash-lite";
     private static final String ERROR_BODY = "upstream-secret-body";
 
