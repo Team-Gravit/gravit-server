@@ -16,16 +16,16 @@ public class SeasonBatchScheduler {
     private final SeasonBatchService seasonBatchService;
 
     @Scheduled(
-            cron = "${scheduler.season.rollover-cron:0 0 0 1 1,5,9 *}",
+            cron = "${scheduler.season.rollover-cron:0 0 0 * * *}",
             zone = "Asia/Seoul"
     )
-    public void tryQuarterlyRollover(){
+    public void tryRollover(){
         try{
             seasonBatchService.finalizeAndRollover();
             log.info("Season Rollover 실행");
         }catch (RestApiException e){
             if(e.getErrorCode() == ACTIVE_SEASON_NOT_FOUND){
-                log.warn("시즌 변경 작업 도중 ACTIVE 인 시즌이 존재하지 않아 예외 발생");
+                log.info("종료 시각이 지난 ACTIVE 시즌이 없어 시즌 롤오버를 건너뜀");
                 return;
             }
             throw e;
