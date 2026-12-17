@@ -54,6 +54,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static gravit.code.global.exception.domain.CustomErrorCode.INTERVIEW_SESSION_ALREADY_SUBMITTED;
 import static gravit.code.interview.fixture.InterviewSessionFixture.상태_세션;
@@ -73,6 +74,7 @@ class InterviewGradingFacadeIntegrationTest {
     private static final long UNKNOWN_SESSION_ID = 999L;
     private static final long UNIT_ID = 11L;
     private static final int QUESTION_COUNT = 5;
+    private static final int JUDGE_CONCURRENCY = 4;
     private static final int ANSWERED_ACCURACY = 14;
     private static final int ANSWERED_STRUCTURE = 3;
     private static final int ANSWERED_CLARITY = 3;
@@ -280,14 +282,18 @@ class InterviewGradingFacadeIntegrationTest {
         }
 
         @Test
-        void 답변한_문항의_판정을_동시에_요청한다() {
+        void 답변한_문항의_판정을_서버_상한까지_동시에_요청한다() {
             // given
             InterviewSession session = 채점중_세션();
             답안_저장(session.getId(), 저장된_문제_5개(), QUESTION_COUNT);
-            CountDownLatch allRequested = new CountDownLatch(QUESTION_COUNT);
+            CountDownLatch concurrencyReached = new CountDownLatch(JUDGE_CONCURRENCY);
+            AtomicInteger inFlight = new AtomicInteger();
+            AtomicInteger maxInFlight = new AtomicInteger();
             stubInterviewGradingClient.respondWith(input -> {
-                allRequested.countDown();
-                대기(allRequested);
+                maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
+                concurrencyReached.countDown();
+                대기(concurrencyReached);
+                inFlight.decrementAndGet();
                 return StubInterviewGradingClient.perfectJudgment(input);
             });
 
@@ -298,6 +304,7 @@ class InterviewGradingFacadeIntegrationTest {
             assertSoftly(softly -> {
                 softly.assertThat(세션(session.getId()).getStatus()).isEqualTo(InterviewSessionStatus.COMPLETED);
                 softly.assertThat(interviewFeedbackRepository.count()).isEqualTo(QUESTION_COUNT);
+                softly.assertThat(maxInFlight.get()).isEqualTo(JUDGE_CONCURRENCY);
             });
         }
 
