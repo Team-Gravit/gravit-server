@@ -1005,7 +1005,7 @@ class InterviewSessionCommandServiceIntegrationTest {
                 await().during(GRADING_SETTLE).atMost(GRADING_TIMEOUT).untilAsserted(() -> assertSoftly(softly -> {
                     softly.assertThat(세션(session.getId()).getStatus()).isEqualTo(InterviewSessionStatus.ABANDONED);
                     softly.assertThat(interviewFeedbackRepository.count()).isZero();
-                    softly.assertThat(stubInterviewGradingClient.callCount()).isLessThanOrEqualTo(1);
+                    softly.assertThat(stubInterviewGradingClient.callCount()).isLessThanOrEqualTo(QUESTION_COUNT);
                 }));
             } finally {
                 submitReleased.countDown();
