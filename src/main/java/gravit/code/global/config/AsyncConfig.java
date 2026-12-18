@@ -45,8 +45,8 @@ public class AsyncConfig {
     public Executor interviewJudgeAsyncExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
 
-        executor.setCorePoolSize(5);
-        executor.setMaxPoolSize(5);
+        executor.setCorePoolSize(4);
+        executor.setMaxPoolSize(4);
         executor.setQueueCapacity(50);
         executor.setKeepAliveSeconds(60);
         executor.setAllowCoreThreadTimeOut(true);
