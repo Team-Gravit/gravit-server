@@ -8,10 +8,11 @@ import gravit.code.interview.service.InterviewAnswerQueryService;
 import gravit.code.interview.service.InterviewSessionCommandService;
 import gravit.code.interview.service.InterviewSessionQueryService;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradedAnswerDto;
-import gravit.code.interviewFeedback.dto.internal.InterviewGradingJudgmentDto;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradingInputDto;
+import gravit.code.interviewFeedback.dto.internal.InterviewGradingResultDto;
 import gravit.code.interviewFeedback.dto.internal.InterviewScoreDto;
 import gravit.code.interviewFeedback.dto.internal.InterviewSessionScoreDto;
+import gravit.code.interviewFeedback.infrastructure.InterviewGradingMetrics;
 import gravit.code.interviewFeedback.policy.InterviewScoringPolicy;
 import gravit.code.interviewFeedback.service.InterviewFeedbackCommandService;
 import gravit.code.interviewFeedback.service.InterviewGradingService;
@@ -22,12 +23,16 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -43,12 +48,16 @@ public class InterviewGradingFacade {
     private final InterviewFeedbackCommandService interviewFeedbackCommandService;
 
     private final InterviewScoringPolicy interviewScoringPolicy;
+    private final InterviewGradingMetrics interviewGradingMetrics;
 
+    private final Clock clock;
     private final TransactionTemplate transactionTemplate;
 
     public void grade(long sessionId) {
+        LocalDateTime submittedAt = null;
         try {
             InterviewSession session = interviewSessionQueryService.getGradingSession(sessionId);
+            submittedAt = session.getEndedAt();
 
             List<InterviewAnswer> answers = interviewAnswerQueryService.getAllBySessionId(sessionId);
 
@@ -69,8 +78,10 @@ public class InterviewGradingFacade {
             InterviewSessionScoreDto sessionScore = interviewScoringPolicy.aggregate(scores);
 
             save(sessionId, gradedAnswers, sessionScore);
+
+            recordSessionEnd(submittedAt, interviewGradingMetrics::recordSessionCompleted);
         } catch (RuntimeException e) {
-            handleGradingFailure(sessionId, e);
+            handleGradingFailure(sessionId, submittedAt, e);
         }
     }
 
@@ -81,7 +92,7 @@ public class InterviewGradingFacade {
             Map<Long, InterviewQuestion> questionIdToQuestion,
             Map<Long, List<InterviewQuestionConcept>> questionIdToConcepts
     ) {
-        Map<Long, CompletableFuture<InterviewGradingJudgmentDto>> answerIdToJudgment = requestJudgments(sessionId, inputType, answers, questionIdToQuestion, questionIdToConcepts);
+        Map<Long, CompletableFuture<InterviewGradingResultDto>> answerIdToJudgment = requestJudgments(sessionId, inputType, answers, questionIdToQuestion, questionIdToConcepts);
 
         return answers.stream()
                 .map(answer -> scoreAnswer(
@@ -92,14 +103,14 @@ public class InterviewGradingFacade {
                 .toList();
     }
 
-    private Map<Long, CompletableFuture<InterviewGradingJudgmentDto>> requestJudgments(
+    private Map<Long, CompletableFuture<InterviewGradingResultDto>> requestJudgments(
             long sessionId,
             InterviewInputType inputType,
             List<InterviewAnswer> answers,
             Map<Long, InterviewQuestion> questionIdToQuestion,
             Map<Long, List<InterviewQuestionConcept>> questionIdToConcepts
     ) {
-        Map<Long, CompletableFuture<InterviewGradingJudgmentDto>> answerIdToJudgment = new HashMap<>();
+        Map<Long, CompletableFuture<InterviewGradingResultDto>> answerIdToJudgment = new HashMap<>();
 
         for (InterviewAnswer answer : answers) {
             if (!answer.isAnswered()) {
@@ -120,17 +131,23 @@ public class InterviewGradingFacade {
 
     private InterviewGradedAnswerDto scoreAnswer(
             InterviewAnswer answer,
-            CompletableFuture<InterviewGradingJudgmentDto> judgment,
+            CompletableFuture<InterviewGradingResultDto> judgment,
             List<InterviewQuestionConcept> concepts
     ) {
         if (!answer.isAnswered()) {
-            return InterviewGradedAnswerDto.of(answer.getId(), InterviewScoreDto.noResponse());
+            return InterviewGradedAnswerDto.noResponse(answer.getId());
         }
 
-        return InterviewGradedAnswerDto.of(answer.getId(), interviewScoringPolicy.score(awaitJudgment(judgment), concepts));
+        InterviewGradingResultDto result = awaitJudgment(judgment);
+
+        return InterviewGradedAnswerDto.of(
+                answer.getId(),
+                interviewScoringPolicy.score(result.judgment(), concepts),
+                result.respondedModel()
+        );
     }
 
-    private InterviewGradingJudgmentDto awaitJudgment(CompletableFuture<InterviewGradingJudgmentDto> judgment) {
+    private InterviewGradingResultDto awaitJudgment(CompletableFuture<InterviewGradingResultDto> judgment) {
         try {
             return judgment.join();
         } catch (CompletionException e) {
@@ -157,17 +174,35 @@ public class InterviewGradingFacade {
         });
     }
 
+    private void recordSessionEnd(
+            LocalDateTime submittedAt,
+            Consumer<Duration> recorder
+    ) {
+        if (submittedAt == null) {
+            return;
+        }
+
+        recorder.accept(elapsedSince(submittedAt));
+    }
+
+    private Duration elapsedSince(LocalDateTime submittedAt) {
+        return Duration.between(submittedAt, LocalDateTime.now(clock));
+    }
+
     private void handleGradingFailure(
             long sessionId,
+            LocalDateTime submittedAt,
             RuntimeException cause
     ) {
         try {
             if (interviewSessionCommandService.failGradingUnlessAbandoned(sessionId)) {
                 log.error("면접 채점 실패 - sessionId: {}", sessionId, cause);
+                recordSessionEnd(submittedAt, interviewGradingMetrics::recordSessionFailed);
                 return;
             }
 
             log.info("취소된 면접 세션의 채점 종료 - sessionId: {}", sessionId);
+            recordSessionEnd(submittedAt, interviewGradingMetrics::recordSessionAbandoned);
         } catch (RuntimeException e) {
             log.error("면접 채점 실패 - sessionId: {}", sessionId, cause);
             log.error("면접 채점 실패 상태 전이 실패 - sessionId: {}", sessionId, e);
