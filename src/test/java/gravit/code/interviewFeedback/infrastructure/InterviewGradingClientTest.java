@@ -5,7 +5,11 @@ import gravit.code.interview.domain.InterviewInputType;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradingConceptDto;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradingInputDto;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradingJudgmentDto;
+import gravit.code.interviewFeedback.dto.internal.InterviewGradingResultDto;
 import gravit.code.interviewQuestion.domain.InterviewConceptType;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -32,6 +36,11 @@ import java.util.List;
 import java.util.function.Supplier;
 
 import static gravit.code.global.exception.domain.CustomErrorCode.INTERVIEW_GRADING_FAILED;
+import static gravit.code.interviewFeedback.infrastructure.InterviewGradingMetrics.JUDGMENT_METRIC;
+import static gravit.code.interviewFeedback.infrastructure.InterviewGradingMetrics.NO_MODEL;
+import static gravit.code.interviewFeedback.infrastructure.InterviewGradingMetrics.SUCCESS;
+import static gravit.code.interviewFeedback.infrastructure.InterviewGradingMetrics.TAG_MODEL;
+import static gravit.code.interviewFeedback.infrastructure.InterviewGradingMetrics.TAG_OUTCOME;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
@@ -114,10 +123,35 @@ class InterviewGradingClientTest {
     }
 
     private static InterviewGradingClient 클라이언트(ChatModel chatModel) {
+        return 클라이언트(chatModel, new SimpleMeterRegistry());
+    }
+
+    private static InterviewGradingClient 클라이언트(
+            ChatModel chatModel,
+            MeterRegistry meterRegistry
+    ) {
         OpenAiChatProperties chatProperties = new OpenAiChatProperties();
         chatProperties.getOptions().setModel(REQUESTED_MODEL);
 
-        return new InterviewGradingClient(new InterviewGradingJudgmentParser(), ChatClient.create(chatModel), chatProperties);
+        return new InterviewGradingClient(
+                new InterviewGradingJudgmentParser(),
+                new InterviewGradingMetrics(meterRegistry),
+                ChatClient.create(chatModel),
+                chatProperties
+        );
+    }
+
+    private static long 판정_호출_수(
+            MeterRegistry meterRegistry,
+            String model,
+            String outcome
+    ) {
+        Timer timer = meterRegistry.find(JUDGMENT_METRIC)
+                .tag(TAG_MODEL, model)
+                .tag(TAG_OUTCOME, outcome)
+                .timer();
+
+        return timer == null ? 0 : timer.count();
     }
 
     private static void 채점_실패를_던진다(
@@ -140,7 +174,7 @@ class InterviewGradingClientTest {
             ScriptedChatModel chatModel = new ScriptedChatModel(응답(VALID_RESPONSE));
 
             // when
-            InterviewGradingJudgmentDto result = 클라이언트(chatModel).judge(입력(InterviewInputType.TEXT));
+            InterviewGradingJudgmentDto result = 클라이언트(chatModel).judge(입력(InterviewInputType.TEXT)).judgment();
 
             // then
             assertSoftly(softly -> {
@@ -155,7 +189,7 @@ class InterviewGradingClientTest {
             ScriptedChatModel chatModel = new ScriptedChatModel(응답(INVALID_RESPONSE), 응답(VALID_RESPONSE));
 
             // when
-            InterviewGradingJudgmentDto result = 클라이언트(chatModel).judge(입력(InterviewInputType.TEXT));
+            InterviewGradingJudgmentDto result = 클라이언트(chatModel).judge(입력(InterviewInputType.TEXT)).judgment();
 
             // then
             assertSoftly(softly -> {
@@ -202,7 +236,7 @@ class InterviewGradingClientTest {
             );
 
             // when
-            InterviewGradingJudgmentDto result = 클라이언트(chatModel).judge(입력(InterviewInputType.TEXT));
+            InterviewGradingJudgmentDto result = 클라이언트(chatModel).judge(입력(InterviewInputType.TEXT)).judgment();
 
             // then
             assertSoftly(softly -> {
@@ -312,6 +346,59 @@ class InterviewGradingClientTest {
 
             // then
             assertThat(output.getOut()).doesNotContain("면접 채점 fallback 모델 응답");
+        }
+    }
+
+    @Nested
+    @DisplayName("지표를 남길 때")
+    class Metrics {
+
+        @Test
+        void 판정에_성공하면_응답_모델과_성공으로_한_건_남기고_결과에_응답_모델을_담는다() {
+            // given
+            MeterRegistry meterRegistry = new SimpleMeterRegistry();
+            ScriptedChatModel chatModel = new ScriptedChatModel(모델_응답(VALID_RESPONSE, FALLBACK_MODEL));
+
+            // when
+            InterviewGradingResultDto result = 클라이언트(chatModel, meterRegistry).judge(입력(InterviewInputType.TEXT));
+
+            // then
+            assertSoftly(softly -> {
+                softly.assertThat(result.respondedModel()).isEqualTo(FALLBACK_MODEL);
+                softly.assertThat(판정_호출_수(meterRegistry, FALLBACK_MODEL, SUCCESS)).isEqualTo(1);
+            });
+        }
+
+        @Test
+        void 형식_오류_다음_성공이면_형식_오류와_성공을_한_건씩_남긴다() {
+            // given
+            MeterRegistry meterRegistry = new SimpleMeterRegistry();
+            ScriptedChatModel chatModel = new ScriptedChatModel(응답(INVALID_RESPONSE), 응답(VALID_RESPONSE));
+
+            // when
+            클라이언트(chatModel, meterRegistry).judge(입력(InterviewInputType.TEXT));
+
+            // then
+            assertSoftly(softly -> {
+                softly.assertThat(판정_호출_수(meterRegistry, REQUESTED_MODEL, InterviewGradingFailureType.FORMAT.name())).isEqualTo(1);
+                softly.assertThat(판정_호출_수(meterRegistry, REQUESTED_MODEL, SUCCESS)).isEqualTo(1);
+            });
+        }
+
+        @Test
+        void 한도_초과로_실패하면_모델_없이_한도로_호출마다_남긴다() {
+            // given
+            MeterRegistry meterRegistry = new SimpleMeterRegistry();
+            ScriptedChatModel chatModel = new ScriptedChatModel(
+                    호출_실패(new NonTransientAiException("HTTP 429 - " + ERROR_BODY)),
+                    호출_실패(new NonTransientAiException("HTTP 429 - " + ERROR_BODY))
+            );
+
+            // when
+            채점_실패를_던진다(클라이언트(chatModel, meterRegistry), 입력(InterviewInputType.TEXT));
+
+            // then
+            assertThat(판정_호출_수(meterRegistry, NO_MODEL, InterviewGradingFailureType.RATE_LIMIT.name())).isEqualTo(2);
         }
     }
 

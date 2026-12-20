@@ -7,6 +7,7 @@ import gravit.code.interviewFeedback.dto.internal.InterviewConceptJudgmentDto;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradingConceptDto;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradingInputDto;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradingJudgmentDto;
+import gravit.code.interviewFeedback.dto.internal.InterviewGradingResultDto;
 import gravit.code.interviewFeedback.infrastructure.InterviewGradingClient;
 
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.function.Function;
 // 기본 응답은 모든 개념 전달, 오류 없음, 결론 우선, 군더더기 없음(만점)이다
 public class StubInterviewGradingClient extends InterviewGradingClient {
 
+    public static final String RESPONDED_MODEL = "stub-grading-model";
     private static final String PERFECT_SUGGESTION = "완벽한 답변이었습니다. 핵심 개념을 빠짐없이 정확하게 설명하셨어요.";
     private static final String EVIDENCE_SUFFIX = " 근거";
 
@@ -24,13 +26,13 @@ public class StubInterviewGradingClient extends InterviewGradingClient {
     private volatile Function<InterviewGradingInputDto, InterviewGradingJudgmentDto> responder = StubInterviewGradingClient::perfectJudgment;
 
     public StubInterviewGradingClient() {
-        super(null, null, null);
+        super(null, null, null, null);
     }
 
     @Override
-    public InterviewGradingJudgmentDto judge(InterviewGradingInputDto input) {
+    public InterviewGradingResultDto judge(InterviewGradingInputDto input) {
         inputs.add(input);
-        return responder.apply(input);
+        return InterviewGradingResultDto.of(responder.apply(input), RESPONDED_MODEL);
     }
 
     public void respondWith(InterviewGradingJudgmentDto judgment) {

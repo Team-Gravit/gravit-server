@@ -12,8 +12,9 @@ import gravit.code.interview.service.InterviewSessionCommandService;
 import gravit.code.interviewFeedback.domain.InterviewFeedback;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradedAnswerDto;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradingInputDto;
-import gravit.code.interviewFeedback.dto.internal.InterviewScoreDto;
 import gravit.code.interviewFeedback.repository.InterviewFeedbackRepository;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import gravit.code.interviewFeedback.service.InterviewFeedbackCommandService;
 import gravit.code.interviewQuestion.domain.InterviewConceptType;
 import gravit.code.interviewQuestion.domain.InterviewQuestion;
@@ -44,6 +45,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -62,6 +64,11 @@ import static gravit.code.interviewFeedback.fixture.InterviewFeedbackFixture.개
 import static gravit.code.interviewFeedback.fixture.InterviewFeedbackFixture.답변한_답안;
 import static gravit.code.interviewFeedback.fixture.InterviewFeedbackFixture.무응답_답안;
 import static gravit.code.interviewFeedback.fixture.InterviewFeedbackFixture.문제;
+import static gravit.code.interviewFeedback.infrastructure.InterviewGradingMetrics.ABANDONED;
+import static gravit.code.interviewFeedback.infrastructure.InterviewGradingMetrics.COMPLETED;
+import static gravit.code.interviewFeedback.infrastructure.InterviewGradingMetrics.FAILED;
+import static gravit.code.interviewFeedback.infrastructure.InterviewGradingMetrics.SESSION_METRIC;
+import static gravit.code.interviewFeedback.infrastructure.InterviewGradingMetrics.TAG_RESULT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -87,6 +94,8 @@ class InterviewGradingFacadeIntegrationTest {
     private static final LocalDateTime ANSWERED_AT = LocalDateTime.of(2026, 9, 1, 10, 0);
     private static final long LOCK_WAIT_MILLIS = 500L;
     private static final long TIMEOUT_SECONDS = 10L;
+    private static final LocalDateTime SUBMITTED_AT = LocalDateTime.of(2025, 8, 5, 11, 59, 30);
+    private static final Duration GRADING_ELAPSED = Duration.ofSeconds(30);
     private static final List<InterviewTopic> TOPICS = List.of(
             InterviewTopic.DATA_STRUCTURE,
             InterviewTopic.ALGORITHM,
@@ -135,6 +144,9 @@ class InterviewGradingFacadeIntegrationTest {
     private UserFixture userFixture;
 
     @Autowired
+    private MeterRegistry meterRegistry;
+
+    @Autowired
     private LeagueFixture leagueFixture;
 
     @Autowired
@@ -150,6 +162,26 @@ class InterviewGradingFacadeIntegrationTest {
 
     private InterviewSession 채점중_세션() {
         return interviewSessionRepository.save(상태_세션(USER_ID, InterviewSessionStatus.GRADING));
+    }
+
+    private InterviewSession 제출된_채점중_세션() {
+        InterviewSession session = 상태_세션(USER_ID, InterviewSessionStatus.GRADING);
+        ReflectionTestUtils.setField(session, "endedAt", SUBMITTED_AT);
+        return interviewSessionRepository.save(session);
+    }
+
+    private Timer 세션_지표(String result) {
+        return meterRegistry.find(SESSION_METRIC).tag(TAG_RESULT, result).timer();
+    }
+
+    private long 세션_지표_수(String result) {
+        Timer timer = 세션_지표(result);
+        return timer == null ? 0 : timer.count();
+    }
+
+    private double 세션_지표_합계_초(String result) {
+        Timer timer = 세션_지표(result);
+        return timer == null ? 0 : timer.totalTime(TimeUnit.SECONDS);
     }
 
     private List<InterviewQuestion> 저장된_문제_5개() {
@@ -532,6 +564,90 @@ class InterviewGradingFacadeIntegrationTest {
     }
 
     @Nested
+    @DisplayName("채점 모델과 지표를 남길 때")
+    class ModelAndMetrics {
+
+        @Test
+        void 답변한_문항에는_채점_모델을_저장하고_무응답_문항은_비워_둔다() {
+            // given
+            InterviewSession session = 채점중_세션();
+            답안_저장(session.getId(), 저장된_문제_5개(), 3);
+
+            // when
+            interviewGradingFacade.grade(session.getId());
+
+            // then
+            List<InterviewFeedback> feedbacks = interviewFeedbackRepository.findAll();
+            assertSoftly(softly -> {
+                softly.assertThat(feedbacks)
+                        .filteredOn(feedback -> feedback.getImprovementSuggestion() != null)
+                        .hasSize(3)
+                        .allSatisfy(feedback -> assertThat(feedback.getGradingModel()).isEqualTo(StubInterviewGradingClient.RESPONDED_MODEL));
+                softly.assertThat(feedbacks)
+                        .filteredOn(feedback -> feedback.getImprovementSuggestion() == null)
+                        .hasSize(QUESTION_COUNT - 3)
+                        .allSatisfy(feedback -> assertThat(feedback.getGradingModel()).isNull());
+            });
+        }
+
+        @Test
+        void 채점이_끝나면_제출부터_걸린_시간을_완료로_남긴다() {
+            // given
+            InterviewSession session = 제출된_채점중_세션();
+            답안_저장(session.getId(), 저장된_문제_5개(), QUESTION_COUNT);
+            long beforeCount = 세션_지표_수(COMPLETED);
+            double beforeSeconds = 세션_지표_합계_초(COMPLETED);
+
+            // when
+            interviewGradingFacade.grade(session.getId());
+
+            // then
+            assertSoftly(softly -> {
+                softly.assertThat(세션_지표_수(COMPLETED) - beforeCount).isEqualTo(1);
+                softly.assertThat(세션_지표_합계_초(COMPLETED) - beforeSeconds).isEqualTo(GRADING_ELAPSED.toSeconds());
+            });
+        }
+
+        @Test
+        void 채점이_실패하면_실패로_남긴다() {
+            // given
+            InterviewSession session = 제출된_채점중_세션();
+            답안_저장(session.getId(), 저장된_문제_5개(), QUESTION_COUNT);
+            stubInterviewGradingClient.failAlways();
+            long beforeFailed = 세션_지표_수(FAILED);
+            long beforeCompleted = 세션_지표_수(COMPLETED);
+
+            // when
+            interviewGradingFacade.grade(session.getId());
+
+            // then
+            assertSoftly(softly -> {
+                softly.assertThat(세션_지표_수(FAILED) - beforeFailed).isEqualTo(1);
+                softly.assertThat(세션_지표_수(COMPLETED) - beforeCompleted).isZero();
+            });
+        }
+
+        @Test
+        void 판정_도중_취소되면_취소로_남긴다() {
+            // given
+            InterviewSession session = 제출된_채점중_세션();
+            답안_저장(session.getId(), 저장된_문제_5개(), QUESTION_COUNT);
+            판정_중_취소하고_성공한다(USER_ID, session.getId());
+            long beforeAbandoned = 세션_지표_수(ABANDONED);
+            long beforeCompleted = 세션_지표_수(COMPLETED);
+
+            // when
+            interviewGradingFacade.grade(session.getId());
+
+            // then
+            assertSoftly(softly -> {
+                softly.assertThat(세션_지표_수(ABANDONED) - beforeAbandoned).isEqualTo(1);
+                softly.assertThat(세션_지표_수(COMPLETED) - beforeCompleted).isZero();
+            });
+        }
+    }
+
+    @Nested
     @DisplayName("채점이 끝나면 보상을")
     class Reward {
 
@@ -750,7 +866,7 @@ class InterviewGradingFacadeIntegrationTest {
                 InterviewSession session = 답안이_저장된_채점중_세션(user.getId(), QUESTION_COUNT);
                 List<InterviewGradedAnswerDto> gradedAnswers = interviewAnswerRepository
                         .findAllBySessionIdOrderByDisplayOrderAsc(session.getId()).stream()
-                        .map(answer -> InterviewGradedAnswerDto.of(answer.getId(), InterviewScoreDto.noResponse()))
+                        .map(answer -> InterviewGradedAnswerDto.noResponse(answer.getId()))
                         .toList();
                 CountDownLatch saveLocked = new CountDownLatch(1);
                 CountDownLatch saveReleased = new CountDownLatch(1);
