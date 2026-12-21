@@ -96,6 +96,8 @@ class InterviewGradingFacadeIntegrationTest {
     private static final long TIMEOUT_SECONDS = 10L;
     private static final LocalDateTime SUBMITTED_AT = LocalDateTime.of(2025, 8, 5, 11, 59, 30);
     private static final Duration GRADING_ELAPSED = Duration.ofSeconds(30);
+    private static final LocalDateTime ABANDONED_AT = LocalDateTime.of(2025, 8, 5, 11, 59, 50);
+    private static final Duration ABANDON_ELAPSED = Duration.ofSeconds(20);
     private static final List<InterviewTopic> TOPICS = List.of(
             InterviewTopic.DATA_STRUCTURE,
             InterviewTopic.ALGORITHM,
@@ -164,9 +166,9 @@ class InterviewGradingFacadeIntegrationTest {
         return interviewSessionRepository.save(상태_세션(USER_ID, InterviewSessionStatus.GRADING));
     }
 
-    private InterviewSession 제출된_채점중_세션() {
-        InterviewSession session = 상태_세션(USER_ID, InterviewSessionStatus.GRADING);
-        ReflectionTestUtils.setField(session, "endedAt", SUBMITTED_AT);
+    private InterviewSession 취소된_세션() {
+        InterviewSession session = 상태_세션(USER_ID, InterviewSessionStatus.ABANDONED);
+        ReflectionTestUtils.setField(session, "endedAt", ABANDONED_AT);
         return interviewSessionRepository.save(session);
     }
 
@@ -276,7 +278,7 @@ class InterviewGradingFacadeIntegrationTest {
             답안_저장(session.getId(), questions, QUESTION_COUNT);
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             InterviewSession graded = 세션(session.getId());
@@ -333,7 +335,7 @@ class InterviewGradingFacadeIntegrationTest {
 
             try {
                 // when
-                Future<?> grade = executor.submit(() -> interviewGradingFacade.grade(session.getId()));
+                Future<?> grade = executor.submit(() -> interviewGradingFacade.grade(session.getId(), SUBMITTED_AT));
                 대기(concurrencyReached);
                 // 상한에 닿은 판정을 붙잡아 두는 동안, 상한을 넘는 판정이 있다면 들어와 최댓값을 올린다
                 boolean heldAtLimit = 끝나지_않고_대기_중인지(grade);
@@ -362,7 +364,7 @@ class InterviewGradingFacadeIntegrationTest {
             답안_저장(session.getId(), 저장된_문제_5개(), QUESTION_COUNT);
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             assertSoftly(softly -> {
@@ -380,7 +382,7 @@ class InterviewGradingFacadeIntegrationTest {
             답안_저장(session.getId(), 저장된_문제_5개(), 0);
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             InterviewSession graded = 세션(session.getId());
@@ -410,7 +412,7 @@ class InterviewGradingFacadeIntegrationTest {
             답안_저장(session.getId(), 저장된_문제_5개(), 3);
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             InterviewSession graded = 세션(session.getId());
@@ -431,7 +433,7 @@ class InterviewGradingFacadeIntegrationTest {
             stubInterviewGradingClient.failAlways();
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             InterviewSession failed = 세션(session.getId());
@@ -456,7 +458,7 @@ class InterviewGradingFacadeIntegrationTest {
             });
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             assertSoftly(softly -> {
@@ -473,7 +475,7 @@ class InterviewGradingFacadeIntegrationTest {
             답안_저장(session.getId(), 저장된_문제_5개(), QUESTION_COUNT);
 
             // when
-            assertThatCode(() -> interviewGradingFacade.grade(session.getId())).doesNotThrowAnyException();
+            assertThatCode(() -> interviewGradingFacade.grade(session.getId(), SUBMITTED_AT)).doesNotThrowAnyException();
 
             // then
             assertSoftly(softly -> {
@@ -486,18 +488,18 @@ class InterviewGradingFacadeIntegrationTest {
         @Test
         void 없는_세션이면_예외_없이_끝난다() {
             // when & then
-            assertThatCode(() -> interviewGradingFacade.grade(UNKNOWN_SESSION_ID)).doesNotThrowAnyException();
+            assertThatCode(() -> interviewGradingFacade.grade(UNKNOWN_SESSION_ID, SUBMITTED_AT)).doesNotThrowAnyException();
             assertThat(stubInterviewGradingClient.callCount()).isZero();
         }
 
         @Test
         void 이미_취소된_세션이면_판정하지_않고_상태를_유지한다() {
             // given
-            InterviewSession session = interviewSessionRepository.save(상태_세션(USER_ID, InterviewSessionStatus.ABANDONED));
+            InterviewSession session = 취소된_세션();
             답안_저장(session.getId(), 저장된_문제_5개(), QUESTION_COUNT);
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             assertSoftly(softly -> {
@@ -515,7 +517,7 @@ class InterviewGradingFacadeIntegrationTest {
             판정_중_취소하고_성공한다(USER_ID, session.getId());
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             InterviewSession abandoned = 세션(session.getId());
@@ -535,7 +537,7 @@ class InterviewGradingFacadeIntegrationTest {
             판정_중_취소하고_실패한다(USER_ID, session.getId());
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             assertSoftly(softly -> {
@@ -553,7 +555,7 @@ class InterviewGradingFacadeIntegrationTest {
             판정_중_취소하고_실패한다(USER_ID, session.getId());
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             assertSoftly(softly -> {
@@ -574,7 +576,7 @@ class InterviewGradingFacadeIntegrationTest {
             답안_저장(session.getId(), 저장된_문제_5개(), 3);
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             List<InterviewFeedback> feedbacks = interviewFeedbackRepository.findAll();
@@ -593,13 +595,13 @@ class InterviewGradingFacadeIntegrationTest {
         @Test
         void 채점이_끝나면_제출부터_걸린_시간을_완료로_남긴다() {
             // given
-            InterviewSession session = 제출된_채점중_세션();
+            InterviewSession session = 채점중_세션();
             답안_저장(session.getId(), 저장된_문제_5개(), QUESTION_COUNT);
             long beforeCount = 세션_지표_수(COMPLETED);
             double beforeSeconds = 세션_지표_합계_초(COMPLETED);
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             assertSoftly(softly -> {
@@ -611,14 +613,14 @@ class InterviewGradingFacadeIntegrationTest {
         @Test
         void 채점이_실패하면_실패로_남긴다() {
             // given
-            InterviewSession session = 제출된_채점중_세션();
+            InterviewSession session = 채점중_세션();
             답안_저장(session.getId(), 저장된_문제_5개(), QUESTION_COUNT);
             stubInterviewGradingClient.failAlways();
             long beforeFailed = 세션_지표_수(FAILED);
             long beforeCompleted = 세션_지표_수(COMPLETED);
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             assertSoftly(softly -> {
@@ -628,21 +630,42 @@ class InterviewGradingFacadeIntegrationTest {
         }
 
         @Test
-        void 판정_도중_취소되면_취소로_남긴다() {
+        void 판정_도중_취소되면_제출부터_취소까지_걸린_시간을_취소로_남긴다() {
             // given
-            InterviewSession session = 제출된_채점중_세션();
+            InterviewSession session = 채점중_세션();
             답안_저장(session.getId(), 저장된_문제_5개(), QUESTION_COUNT);
             판정_중_취소하고_성공한다(USER_ID, session.getId());
             long beforeAbandoned = 세션_지표_수(ABANDONED);
+            double beforeSeconds = 세션_지표_합계_초(ABANDONED);
             long beforeCompleted = 세션_지표_수(COMPLETED);
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             assertSoftly(softly -> {
                 softly.assertThat(세션_지표_수(ABANDONED) - beforeAbandoned).isEqualTo(1);
+                softly.assertThat(세션_지표_합계_초(ABANDONED) - beforeSeconds).isEqualTo(GRADING_ELAPSED.toSeconds());
                 softly.assertThat(세션_지표_수(COMPLETED) - beforeCompleted).isZero();
+            });
+        }
+
+        @Test
+        void 채점_시작_전에_취소되면_제출부터_취소까지_걸린_시간을_취소로_남긴다() {
+            // given
+            InterviewSession session = 취소된_세션();
+            답안_저장(session.getId(), 저장된_문제_5개(), QUESTION_COUNT);
+            long beforeAbandoned = 세션_지표_수(ABANDONED);
+            double beforeSeconds = 세션_지표_합계_초(ABANDONED);
+
+            // when
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
+
+            // then
+            assertSoftly(softly -> {
+                softly.assertThat(세션_지표_수(ABANDONED) - beforeAbandoned).isEqualTo(1);
+                softly.assertThat(세션_지표_합계_초(ABANDONED) - beforeSeconds).isEqualTo(ABANDON_ELAPSED.toSeconds());
+                softly.assertThat(stubInterviewGradingClient.callCount()).isZero();
             });
         }
     }
@@ -694,7 +717,7 @@ class InterviewGradingFacadeIntegrationTest {
             InterviewSession session = 답안이_저장된_채점중_세션(user.getId(), QUESTION_COUNT);
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             assertSoftly(softly -> {
@@ -712,7 +735,7 @@ class InterviewGradingFacadeIntegrationTest {
             InterviewSession session = 답안이_저장된_채점중_세션(user.getId(), 0);
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             assertSoftly(softly -> {
@@ -731,7 +754,7 @@ class InterviewGradingFacadeIntegrationTest {
             stubInterviewGradingClient.failAlways();
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             assertSoftly(softly -> {
@@ -749,7 +772,7 @@ class InterviewGradingFacadeIntegrationTest {
             InterviewSession session = 답안이_저장된_채점중_세션(user.getId(), QUESTION_COUNT);
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             User updated = 유저(user.getId());
@@ -768,7 +791,7 @@ class InterviewGradingFacadeIntegrationTest {
             InterviewSession session = 답안이_저장된_채점중_세션(user.getId(), QUESTION_COUNT);
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             assertSoftly(softly -> {
@@ -784,7 +807,7 @@ class InterviewGradingFacadeIntegrationTest {
             InterviewSession session = 답안이_저장된_채점중_세션(user.getId(), QUESTION_COUNT);
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             assertSoftly(softly -> {
@@ -803,7 +826,7 @@ class InterviewGradingFacadeIntegrationTest {
             판정_중_취소하고_성공한다(user.getId(), session.getId());
 
             // when
-            interviewGradingFacade.grade(session.getId());
+            interviewGradingFacade.grade(session.getId(), SUBMITTED_AT);
 
             // then
             assertSoftly(softly -> {
@@ -836,7 +859,7 @@ class InterviewGradingFacadeIntegrationTest {
                     대기(abandonLocked);
 
                     // when
-                    Future<?> grade = executor.submit(() -> interviewGradingFacade.grade(session.getId()));
+                    Future<?> grade = executor.submit(() -> interviewGradingFacade.grade(session.getId(), SUBMITTED_AT));
                     boolean waitedForAbandon = 끝나지_않고_대기_중인지(grade);
 
                     abandonReleased.countDown();

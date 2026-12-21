@@ -32,7 +32,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -53,11 +52,12 @@ public class InterviewGradingFacade {
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
 
-    public void grade(long sessionId) {
-        LocalDateTime submittedAt = null;
+    public void grade(
+            long sessionId,
+            LocalDateTime submittedAt
+    ) {
         try {
             InterviewSession session = interviewSessionQueryService.getGradingSession(sessionId);
-            submittedAt = session.getEndedAt();
 
             List<InterviewAnswer> answers = interviewAnswerQueryService.getAllBySessionId(sessionId);
 
@@ -79,7 +79,7 @@ public class InterviewGradingFacade {
 
             save(sessionId, gradedAnswers, sessionScore);
 
-            recordSessionEnd(submittedAt, interviewGradingMetrics::recordSessionCompleted);
+            interviewGradingMetrics.recordSessionCompleted(elapsedSince(submittedAt));
         } catch (RuntimeException e) {
             handleGradingFailure(sessionId, submittedAt, e);
         }
@@ -174,17 +174,6 @@ public class InterviewGradingFacade {
         });
     }
 
-    private void recordSessionEnd(
-            LocalDateTime submittedAt,
-            Consumer<Duration> recorder
-    ) {
-        if (submittedAt == null) {
-            return;
-        }
-
-        recorder.accept(elapsedSince(submittedAt));
-    }
-
     private Duration elapsedSince(LocalDateTime submittedAt) {
         return Duration.between(submittedAt, LocalDateTime.now(clock));
     }
@@ -197,12 +186,13 @@ public class InterviewGradingFacade {
         try {
             if (interviewSessionCommandService.failGradingUnlessAbandoned(sessionId)) {
                 log.error("면접 채점 실패 - sessionId: {}", sessionId, cause);
-                recordSessionEnd(submittedAt, interviewGradingMetrics::recordSessionFailed);
+                interviewGradingMetrics.recordSessionFailed(elapsedSince(submittedAt));
                 return;
             }
 
             log.info("취소된 면접 세션의 채점 종료 - sessionId: {}", sessionId);
-            recordSessionEnd(submittedAt, interviewGradingMetrics::recordSessionAbandoned);
+            LocalDateTime abandonedAt = interviewSessionQueryService.getEndedAt(sessionId);
+            interviewGradingMetrics.recordSessionAbandoned(Duration.between(submittedAt, abandonedAt));
         } catch (RuntimeException e) {
             log.error("면접 채점 실패 - sessionId: {}", sessionId, cause);
             log.error("면접 채점 실패 상태 전이 실패 - sessionId: {}", sessionId, e);

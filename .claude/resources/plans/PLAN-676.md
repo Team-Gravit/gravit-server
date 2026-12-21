@@ -138,3 +138,4 @@
 > implement 스킬이 구현 중 계획을 벗어난 지점을 여기에 기록한다. (작성 시점엔 비워둔다)
 - `InterviewGradingMetrics`: 지표 이름, 태그 키와 값 상수를 `private`이 아니라 `public static final`로 둠 — 이유: 클라이언트, Facade 테스트가 같은 상수로 지표를 조회해 이름이 어긋나는 회귀를 막기 위해
 - `InterviewGradingFacade`: 완료 경로도 `recordSessionEnd(submittedAt, recorder)`(제출 시각 null이면 기록 생략)를 거치게 함. 계획은 실패, 취소 경로에만 null 생략을 두었음 — 이유: 제출 시각이 없는 세션에서 저장 성공 뒤 `Duration.between`이 NPE를 내면 catch로 넘어가 완료된 세션에 채점 실패 전이를 시도하고 오류 로그를 남긴다. 지표 기록이 채점 결과 처리에 끼어들지 않게 세 경로를 같은 방식으로 맞춤
+- `InterviewSubmittedEvent`, `InterviewGradingFacade.grade(sessionId, submittedAt)`: 제출 시각을 세션 `endedAt`이 아니라 제출 이벤트에 실어 넘기고, 취소 지표는 세션에 저장된 실제 취소 시각(`InterviewSessionQueryService.getEndedAt`)까지 잼. 위 `recordSessionEnd` null 가드는 제거 — 이유: PR #677 리뷰. 취소가 `endedAt`을 덮어써 채점 시작 전 취소가 지표에서 빠지고, 판정 중 취소는 작업이 취소를 알아챈 시각까지 재던 문제
