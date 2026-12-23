@@ -31,6 +31,7 @@ public class SecurityConfig {
             "https://grav-it.inuappcenter.kr",
             "https://grav-it-dev.inuappcenter.kr",
             "http://localhost:5173",
+            "https://localhost:5173",
             "https://gravit.inuappcenter.kr",
             "https://gravit-cs.vercel.app",
             "https://dev.gravit.inuappcenter.kr",
