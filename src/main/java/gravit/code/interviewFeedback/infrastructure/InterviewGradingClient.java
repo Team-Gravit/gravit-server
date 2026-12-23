@@ -4,7 +4,9 @@ import gravit.code.global.exception.domain.RestApiException;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradingConceptDto;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradingInputDto;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradingJudgmentDto;
+import gravit.code.interviewFeedback.dto.internal.InterviewGradingResultDto;
 import gravit.code.interviewQuestion.domain.InterviewConceptType;
+import io.micrometer.core.instrument.Timer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
@@ -46,22 +48,25 @@ public class InterviewGradingClient {
     private static final String PARAM_FORMAT = "format";
 
     private final InterviewGradingJudgmentParser interviewGradingJudgmentParser;
+    private final InterviewGradingMetrics interviewGradingMetrics;
 
     private final ChatClient chatClient;
     private final OpenAiChatProperties openAiChatProperties;
 
-    public InterviewGradingJudgmentDto judge(InterviewGradingInputDto input) {
+    public InterviewGradingResultDto judge(InterviewGradingInputDto input) {
         InterviewGradingFailureType failureType = InterviewGradingFailureType.UNKNOWN;
         int attempt = 0;
 
         while (attempt < MAX_ATTEMPTS) {
             attempt++;
 
+            Timer.Sample sample = interviewGradingMetrics.startJudgment();
             ChatResponse response;
             try {
                 response = requestJudgment(input);
             } catch (RuntimeException e) {
                 failureType = InterviewGradingFailureType.from(e);
+                interviewGradingMetrics.recordJudgmentFailure(sample, failureType);
                 logCallFailure(input, attempt, failureType, e);
 
                 if (!failureType.isRetryable() || attempt == MAX_ATTEMPTS) {
@@ -72,13 +77,16 @@ public class InterviewGradingClient {
                 continue;
             }
 
+            String respondedModel = extractModel(response);
             Optional<InterviewGradingJudgmentDto> judgment = interviewGradingJudgmentParser.parse(extractContent(response));
             if (judgment.isPresent()) {
-                logRespondedModel(input, attempt, response);
-                return judgment.get();
+                interviewGradingMetrics.recordJudgmentSuccess(sample, respondedModel);
+                logRespondedModel(input, attempt, respondedModel);
+                return InterviewGradingResultDto.of(judgment.get(), respondedModel);
             }
 
             failureType = InterviewGradingFailureType.FORMAT;
+            interviewGradingMetrics.recordJudgmentFormatError(sample, respondedModel);
             log.warn("면접 채점 응답 형식 오류 - sessionId: {}, answerId: {}, order: {}, attempt: {}",
                     input.sessionId(), input.answerId(), input.displayOrder(), attempt);
         }
@@ -155,6 +163,14 @@ public class InterviewGradingClient {
         }
     }
 
+    private String extractModel(ChatResponse response) {
+        if (response == null || response.getMetadata() == null) {
+            return null;
+        }
+
+        return response.getMetadata().getModel();
+    }
+
     private String extractContent(ChatResponse response) {
         if (response == null || response.getResult() == null) {
             return null;
@@ -166,10 +182,9 @@ public class InterviewGradingClient {
     private void logRespondedModel(
             InterviewGradingInputDto input,
             int attempt,
-            ChatResponse response
+            String respondedModel
     ) {
         String requestedModel = openAiChatProperties.getOptions().getModel();
-        String respondedModel = response.getMetadata().getModel();
 
         if (Objects.equals(requestedModel, respondedModel)) {
             log.info("면접 채점 판정 완료 - sessionId: {}, answerId: {}, order: {}, attempts: {}, model: {}",

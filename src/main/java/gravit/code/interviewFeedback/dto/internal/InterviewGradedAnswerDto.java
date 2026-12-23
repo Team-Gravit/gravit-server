@@ -8,15 +8,27 @@ public record InterviewGradedAnswerDto(
 
         long answerId,
 
-        InterviewScoreDto score
+        InterviewScoreDto score,
+
+        String gradingModel
 ) {
     public static InterviewGradedAnswerDto of(
             long answerId,
-            InterviewScoreDto score
+            InterviewScoreDto score,
+            String gradingModel
     ) {
         return InterviewGradedAnswerDto.builder()
                 .answerId(answerId)
                 .score(score)
+                .gradingModel(gradingModel)
+                .build();
+    }
+
+    public static InterviewGradedAnswerDto noResponse(long answerId) {
+        return InterviewGradedAnswerDto.builder()
+                .answerId(answerId)
+                .score(InterviewScoreDto.noResponse())
+                .gradingModel(null)
                 .build();
     }
 }

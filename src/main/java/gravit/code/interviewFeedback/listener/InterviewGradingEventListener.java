@@ -17,6 +17,6 @@ public class InterviewGradingEventListener {
     @Async("interviewGradingAsync")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void handleInterviewSubmitted(InterviewSubmittedEvent event) {
-        interviewGradingFacade.grade(event.sessionId());
+        interviewGradingFacade.grade(event.sessionId(), event.submittedAt());
     }
 }

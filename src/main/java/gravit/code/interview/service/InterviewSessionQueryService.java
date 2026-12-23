@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static gravit.code.global.exception.domain.CustomErrorCode.INTERVIEW_SESSION_ACCESS_DENIED;
@@ -73,6 +74,11 @@ public class InterviewSessionQueryService {
         }
 
         return session;
+    }
+
+    @Transactional(readOnly = true)
+    public LocalDateTime getEndedAt(long sessionId) {
+        return findSession(sessionId).getEndedAt();
     }
 
     private String issueAudioUrl(String audioKey) {

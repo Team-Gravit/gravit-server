@@ -128,7 +128,7 @@ public class InterviewSessionCommandService {
         submitAnswers(answers, answerRequests, now);
         session.startGrading(now);
 
-        publisher.publishEvent(InterviewSubmittedEvent.of(sessionId));
+        publisher.publishEvent(InterviewSubmittedEvent.of(sessionId, now));
 
         return InterviewSessionStatusResponse.of(session.getId(), session.getStatus());
     }

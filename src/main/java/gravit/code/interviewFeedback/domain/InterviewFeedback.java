@@ -48,6 +48,9 @@ public class InterviewFeedback extends BaseEntity {
     @Column(name = "improvement_suggestion", columnDefinition = "TEXT")
     private String improvementSuggestion;
 
+    @Column(name = "grading_model", length = 100)
+    private String gradingModel;
+
     @Builder(access = AccessLevel.PRIVATE)
     private InterviewFeedback(
             long answerId,
@@ -57,7 +60,8 @@ public class InterviewFeedback extends BaseEntity {
             BigDecimal accuracyBaseRatio,
             BigDecimal accuracyMultiplier,
             Integer irrelevantStatementCount,
-            String improvementSuggestion
+            String improvementSuggestion,
+            String gradingModel
     ) {
         this.answerId = answerId;
         this.accuracyScore = accuracyScore;
@@ -67,6 +71,7 @@ public class InterviewFeedback extends BaseEntity {
         this.accuracyMultiplier = accuracyMultiplier;
         this.irrelevantStatementCount = irrelevantStatementCount;
         this.improvementSuggestion = improvementSuggestion;
+        this.gradingModel = gradingModel;
     }
 
     public static InterviewFeedback create(
@@ -77,7 +82,8 @@ public class InterviewFeedback extends BaseEntity {
             BigDecimal accuracyBaseRatio,
             BigDecimal accuracyMultiplier,
             Integer irrelevantStatementCount,
-            String improvementSuggestion
+            String improvementSuggestion,
+            String gradingModel
     ) {
         return InterviewFeedback.builder()
                 .answerId(answerId)
@@ -88,6 +94,7 @@ public class InterviewFeedback extends BaseEntity {
                 .accuracyMultiplier(accuracyMultiplier)
                 .irrelevantStatementCount(irrelevantStatementCount)
                 .improvementSuggestion(improvementSuggestion)
+                .gradingModel(gradingModel)
                 .build();
     }
 }
