@@ -119,6 +119,9 @@
 | 세션 채점 p95 | `histogram_quantile(0.95, sum by (le) (rate(interview_grading_session_seconds_bucket{result="COMPLETED"}[1d])))` |
 | 2분 안 완료 비율 | `interview_grading_session_seconds_bucket{result="COMPLETED", le="120.0"}` / `_count` |
 | 세션 실패율 | `FAILED` 수 / (`COMPLETED` + `FAILED`) |
+| 모델별 토큰 사용량 | `sum by (gen_ai_response_model, gen_ai_token_type) (rate(gen_ai_client_token_usage_total{gen_ai_request_model="interview-grading"}[1h]))` (Spring AI 자동 지표) |
+
+- Spring AI가 `gen_ai_client_operation_seconds`(요청, 응답 모델별 호출 수, 지연)와 `gen_ai_client_token_usage_total`(입력, 출력, 전체 토큰)을 자동으로 남긴다(12/23 로컬 실측). 호출 수와 지연은 `interview.grading.judgment`와 겹치지만, 형식 오류와 실패 원인 분류, 지연 히스토그램이 없어 판정 지표는 유지한다. 토큰 사용량은 자동 지표로만 본다. 지표 리포트 요약 호출도 같은 지표에 쌓이므로 `gen_ai_request_model`로 거른다
 
 ## 결정 필요 (Decisions needed)
 - [x] 저장하는 모델명 값 - **옵션 A 확정(12/19)**: 응답 `model` 원문 그대로 저장(1순위가 답하면 별칭 `interview-grading`. 추가 구현 없음, 1순위 모델을 바꾸면 그 시점 이후 별칭의 의미가 바뀌므로 바꾼 날짜로 구분) / 옵션 B: 실제 모델을 알아내 저장(LiteLLM 응답 헤더를 읽으려면 채점 `OpenAiApi`에 응답 가로채기 구현 필요, 범위가 커짐)
