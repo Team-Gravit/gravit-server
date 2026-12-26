@@ -161,6 +161,10 @@ firebase:
     path: file:/etc/gravit/firebase_service_key.json
 
 springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
   server-url: https://grav-it.inuappcenter.kr
   paths-to-exclude: /api/v1/admin/**, /api/v1/discord/**
 
