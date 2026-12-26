@@ -13,8 +13,7 @@ spring:
 
     properties:
       hibernate:
-        format_sql: true
-        show_sql: true
+        show_sql: false
     open-in-view: false
 
   ai:
@@ -35,6 +34,7 @@ spring:
     redis:
       host: gravit-redis-dev
       port: 6379
+      password: ${REDIS_PASSWORD}
 
   mail:
     host: smtp.gmail.com

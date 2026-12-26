@@ -44,6 +44,7 @@ description: GitHub Secrets 네이밍 규칙과 발급, 교체 절차
 | 시크릿 | dev | prod |
 |---|---|---|
 | JWT 서명 키 | `DEV_JWT_SECRET` | `PROD_JWT_SECRET` |
+| Redis 비밀번호 (앱과 compose가 함께 쓴다) | `DEV_REDIS_PASSWORD` | `PROD_REDIS_PASSWORD` |
 | DB 접속 URL | `POSTGRESQL_DEV_URL` | `POSTGRESQL_URL` |
 | 면접 음성 버킷 | `DEV_S3_INTERVIEW_AUDIO_BUCKET` | `PROD_S3_INTERVIEW_AUDIO_BUCKET` |
 | S3 액세스 키 | `DEV_S3_ACCESS_KEY` | `PROD_S3_ACCESS_KEY` |

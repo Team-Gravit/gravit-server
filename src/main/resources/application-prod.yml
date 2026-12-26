@@ -13,8 +13,7 @@ spring:
 
     properties:
       hibernate:
-        format_sql: true
-        show_sql: true
+        show_sql: false
     open-in-view: false
 
   ai:
@@ -35,6 +34,7 @@ spring:
     redis:
       host: gravit-redis-prod
       port: 6379
+      password: ${REDIS_PASSWORD}
 
   mail:
     host: smtp.gmail.com
@@ -161,6 +161,10 @@ firebase:
     path: file:/etc/gravit/firebase_service_key.json
 
 springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
   server-url: https://grav-it.inuappcenter.kr
   paths-to-exclude: /api/v1/admin/**, /api/v1/discord/**
 
