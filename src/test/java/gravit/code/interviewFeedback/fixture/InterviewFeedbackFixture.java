@@ -24,6 +24,7 @@ public class InterviewFeedbackFixture {
     private static final BigDecimal FULL_BASE_RATIO = new BigDecimal("1.000");
     private static final BigDecimal NO_PENALTY_MULTIPLIER = new BigDecimal("1.0");
     private static final int NO_IRRELEVANT_STATEMENT = 0;
+    private static final String GRADING_MODEL = "interview-grading";
     private static final int SESSION_DURATION_MINUTES = 10;
 
     public static InterviewSession 완료_세션(
@@ -152,12 +153,13 @@ public class InterviewFeedbackFixture {
                 FULL_BASE_RATIO,
                 NO_PENALTY_MULTIPLIER,
                 NO_IRRELEVANT_STATEMENT,
-                improvementSuggestion
+                improvementSuggestion,
+                GRADING_MODEL
         );
     }
 
     public static InterviewFeedback 무응답_피드백(long answerId) {
-        return InterviewFeedback.create(answerId, 0, 0, 0, null, null, null, null);
+        return InterviewFeedback.create(answerId, 0, 0, 0, null, null, null, null, null);
     }
 
     private static InterviewSession 완료_상태로(

@@ -26,17 +26,17 @@ class SeasonBatchSchedulerTest {
     @InjectMocks
     SeasonBatchScheduler scheduler;
 
-    private static final String ROLLOVER_CRON = "0 0 0 1 1,5,9 *";
+    private static final String ROLLOVER_CRON = "0 0 0 * * *";
 
     @Nested
     @DisplayName("finalizeAndRollover 실행 테스트")
-    class WhenTryQuarterlyRollover {
+    class WhenTryRollover {
 
         @Test
         void 정상_실행_시_finalizeAndRollover를_한_번_호출한다() {
             doNothing().when(seasonBatchService).finalizeAndRollover();
 
-            scheduler.tryQuarterlyRollover();
+            scheduler.tryRollover();
 
             verify(seasonBatchService, times(1)).finalizeAndRollover();
         }
@@ -46,7 +46,7 @@ class SeasonBatchSchedulerTest {
             doThrow(new RestApiException(CustomErrorCode.ACTIVE_SEASON_NOT_FOUND))
                     .when(seasonBatchService).finalizeAndRollover();
 
-            assertThatNoException().isThrownBy(() -> scheduler.tryQuarterlyRollover());
+            assertThatNoException().isThrownBy(() -> scheduler.tryRollover());
         }
 
         @Test
@@ -54,7 +54,7 @@ class SeasonBatchSchedulerTest {
             doThrow(new RestApiException(CustomErrorCode.USER_NOT_FOUND))
                     .when(seasonBatchService).finalizeAndRollover();
 
-            assertThatThrownBy(() -> scheduler.tryQuarterlyRollover())
+            assertThatThrownBy(() -> scheduler.tryRollover())
                     .isInstanceOf(RestApiException.class);
         }
     }
@@ -71,46 +71,27 @@ class SeasonBatchSchedulerTest {
         }
 
         @Test
-        void 일월_1일_자정_이후_다음_발동_시각은_5월_1일_자정이다() {
-            LocalDateTime afterJan = LocalDateTime.of(2025, 1, 1, 0, 0, 1);
+        void 시즌_경계일_자정에_발동한다() {
+            // given
+            LocalDateTime beforeBoundary = LocalDateTime.of(2026, 12, 31, 23, 59, 59);
 
-            LocalDateTime next = cron.next(afterJan);
+            // when
+            LocalDateTime next = cron.next(beforeBoundary);
 
-            assertThat(next).isEqualTo(LocalDateTime.of(2025, 5, 1, 0, 0, 0));
+            // then
+            assertThat(next).isEqualTo(LocalDateTime.of(2027, 1, 1, 0, 0, 0));
         }
 
         @Test
-        void 오월_1일_자정_이후_다음_발동_시각은_9월_1일_자정이다() {
-            LocalDateTime afterMay = LocalDateTime.of(2025, 5, 1, 0, 0, 1);
+        void 경계일_자정_실행을_놓치면_다음_날_자정에_다시_발동한다() {
+            // given
+            LocalDateTime afterBoundary = LocalDateTime.of(2027, 1, 1, 0, 0, 1);
 
-            LocalDateTime next = cron.next(afterMay);
+            // when
+            LocalDateTime next = cron.next(afterBoundary);
 
-            assertThat(next).isEqualTo(LocalDateTime.of(2025, 9, 1, 0, 0, 0));
-        }
-
-        @Test
-        void 구월_1일_자정_이후_다음_발동_시각은_이듬해_1월_1일_자정이다() {
-            LocalDateTime afterSep = LocalDateTime.of(2025, 9, 1, 0, 0, 1);
-
-            LocalDateTime next = cron.next(afterSep);
-
-            assertThat(next).isEqualTo(LocalDateTime.of(2026, 1, 1, 0, 0, 0));
-        }
-
-        @Test
-        void 연간_발동_횟수는_정확히_3회다() {
-            LocalDateTime start = LocalDateTime.of(2024, 12, 31, 23, 59, 59);
-            LocalDateTime endOfYear = LocalDateTime.of(2026, 1, 1, 0, 0, 0);
-
-            int count = 0;
-            LocalDateTime cursor = start;
-            while (true) {
-                cursor = cron.next(cursor);
-                if (cursor == null || !cursor.isBefore(endOfYear)) break;
-                count++;
-            }
-
-            assertThat(count).isEqualTo(3);
+            // then
+            assertThat(next).isEqualTo(LocalDateTime.of(2027, 1, 2, 0, 0, 0));
         }
     }
 }

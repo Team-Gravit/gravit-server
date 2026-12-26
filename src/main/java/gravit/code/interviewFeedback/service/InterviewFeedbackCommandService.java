@@ -36,7 +36,8 @@ public class InterviewFeedbackCommandService {
                 score.accuracyBaseRatio(),
                 score.accuracyMultiplier(),
                 score.irrelevantStatementCount(),
-                score.improvementSuggestion()
+                score.improvementSuggestion(),
+                gradedAnswer.gradingModel()
         );
     }
 }

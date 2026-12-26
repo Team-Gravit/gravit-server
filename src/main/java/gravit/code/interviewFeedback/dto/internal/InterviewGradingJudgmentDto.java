@@ -40,7 +40,7 @@ public record InterviewGradingJudgmentDto(
         int irrelevantStatementCount,
 
         @JsonProperty(required = true)
-        @JsonPropertyDescription("Markdown 개선 제안, 한국어 존댓말. 개선할 점이 없으면 답변을 인정하고 격려하는 한 문장만. 있으면 최대 2개, 항목은 굵은 제목 한 줄 + 빈 줄 + 설명 한 단락이고 항목 사이는 <br> 한 줄. 굵게는 제목에만 쓴다")
+        @JsonPropertyDescription("개선 제안 Markdown 문자열. 형식은 시스템 지시 6번을 따르고 줄바꿈은 \\n으로 쓴다")
         String improvementSuggestion
 ) {
 }

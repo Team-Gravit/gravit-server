@@ -26,7 +26,7 @@ public class TestInterviewGradingController implements TestInterviewGradingContr
 
     @PostMapping("/interview/grading")
     public ResponseEntity<TestInterviewGradingResponse> gradeAnswer(@Valid @RequestBody TestInterviewGradingRequest request) {
-        InterviewGradingJudgmentDto judgment = interviewGradingService.judge(request.toInput());
+        InterviewGradingJudgmentDto judgment = interviewGradingService.judge(request.toInput()).judgment();
 
         return ResponseEntity.status(OK).body(TestInterviewGradingResponse.from(judgment));
     }

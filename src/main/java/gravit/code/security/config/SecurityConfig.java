@@ -6,10 +6,12 @@ import gravit.code.security.exception.CustomAccessDeniedHandler;
 import gravit.code.security.exception.CustomAuthenticationEntryPoint;
 import gravit.code.security.filter.JwtAuthFilter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -31,6 +33,7 @@ public class SecurityConfig {
             "https://grav-it.inuappcenter.kr",
             "https://grav-it-dev.inuappcenter.kr",
             "http://localhost:5173",
+            "https://localhost:5173",
             "https://gravit.inuappcenter.kr",
             "https://gravit-cs.vercel.app",
             "https://dev.gravit.inuappcenter.kr",
@@ -40,6 +43,9 @@ public class SecurityConfig {
     private final AuthTokenProvider authTokenProvider;
     private final CustomAuthenticationEntryPoint authenticationEntryPoint;
     private final CustomAccessDeniedHandler accessDeniedHandler;
+
+    @Value("${springdoc.api-docs.enabled:true}")
+    private boolean apiDocsEnabled;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception{
@@ -54,7 +60,7 @@ public class SecurityConfig {
 
         http.authorizeHttpRequests((auth) -> auth
                 .requestMatchers(EndpointRequest.toAnyEndpoint()).permitAll() // 모니터링 경로
-                .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll() // Swagger 관련 경로 허용
+                .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").access((authentication, context) -> new AuthorizationDecision(apiDocsEnabled)) // Swagger 관련 경로 허용
                 .requestMatchers("/api/v1/oauth/**").permitAll()
                 .requestMatchers("/api/v1/users/deletion/confirm").permitAll()
                 .requestMatchers("/api/v1/auth/reissue").permitAll()

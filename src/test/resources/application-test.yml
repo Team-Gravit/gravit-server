@@ -21,11 +21,11 @@ spring:
       api-key: test-key
       chat:
         options:
-          model: codex-terra
+          model: interview-grading
       audio:
         transcription:
           options:
-            model: gpt-transcribe
+            model: interview-transcription
             language: ko
             temperature: 0
 
@@ -113,6 +113,7 @@ token:
     expire-time: 14d
 
 scheduler:
+  enabled: false
   season:
     rollover-cron: "-"
   league-ranking:

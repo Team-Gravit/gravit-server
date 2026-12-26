@@ -26,13 +26,16 @@ public class RedisConfig {
 
     private final String redisHost;
     private final int redisPort;
+    private final String redisPassword;
 
     public RedisConfig(
             @Value("${spring.data.redis.host}")String redisHost,
-            @Value("${spring.data.redis.port}") int redisPort
+            @Value("${spring.data.redis.port}") int redisPort,
+            @Value("${spring.data.redis.password:}") String redisPassword
     ) {
         this.redisHost = redisHost;
         this.redisPort = redisPort;
+        this.redisPassword = redisPassword;
     }
 
     @Bean
@@ -58,10 +61,10 @@ public class RedisConfig {
                 .clientOptions(clientOptions)
                 .build();
 
-        return new LettuceConnectionFactory(
-                new RedisStandaloneConfiguration(redisHost, redisPort),
-                clientConfiguration
-        );
+        RedisStandaloneConfiguration standaloneConfiguration = new RedisStandaloneConfiguration(redisHost, redisPort);
+        standaloneConfiguration.setPassword(redisPassword);
+
+        return new LettuceConnectionFactory(standaloneConfiguration, clientConfiguration);
     }
 
     @Bean

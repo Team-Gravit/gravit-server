@@ -2,14 +2,17 @@ package gravit.code.interviewFeedback.facade;
 
 import gravit.code.global.annotation.Facade;
 import gravit.code.interview.domain.InterviewAnswer;
+import gravit.code.interview.domain.InterviewInputType;
+import gravit.code.interview.domain.InterviewSession;
 import gravit.code.interview.service.InterviewAnswerQueryService;
 import gravit.code.interview.service.InterviewSessionCommandService;
 import gravit.code.interview.service.InterviewSessionQueryService;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradedAnswerDto;
-import gravit.code.interviewFeedback.dto.internal.InterviewGradingJudgmentDto;
 import gravit.code.interviewFeedback.dto.internal.InterviewGradingInputDto;
+import gravit.code.interviewFeedback.dto.internal.InterviewGradingResultDto;
 import gravit.code.interviewFeedback.dto.internal.InterviewScoreDto;
 import gravit.code.interviewFeedback.dto.internal.InterviewSessionScoreDto;
+import gravit.code.interviewFeedback.infrastructure.InterviewGradingMetrics;
 import gravit.code.interviewFeedback.policy.InterviewScoringPolicy;
 import gravit.code.interviewFeedback.service.InterviewFeedbackCommandService;
 import gravit.code.interviewFeedback.service.InterviewGradingService;
@@ -20,10 +23,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.util.ArrayList;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -39,12 +47,17 @@ public class InterviewGradingFacade {
     private final InterviewFeedbackCommandService interviewFeedbackCommandService;
 
     private final InterviewScoringPolicy interviewScoringPolicy;
+    private final InterviewGradingMetrics interviewGradingMetrics;
 
+    private final Clock clock;
     private final TransactionTemplate transactionTemplate;
 
-    public void grade(long sessionId) {
+    public void grade(
+            long sessionId,
+            LocalDateTime submittedAt
+    ) {
         try {
-            interviewSessionQueryService.getGradingSession(sessionId);
+            InterviewSession session = interviewSessionQueryService.getGradingSession(sessionId);
 
             List<InterviewAnswer> answers = interviewAnswerQueryService.getAllBySessionId(sessionId);
 
@@ -56,7 +69,7 @@ public class InterviewGradingFacade {
 
             Map<Long, List<InterviewQuestionConcept>> questionIdToConcepts = interviewQuestionQueryService.getQuestionIdToConcepts(questionIds);
 
-            List<InterviewGradedAnswerDto> gradedAnswers = gradeAnswers(sessionId, answers, questionIdToQuestion, questionIdToConcepts);
+            List<InterviewGradedAnswerDto> gradedAnswers = gradeAnswers(sessionId, session.getInputType(), answers, questionIdToQuestion, questionIdToConcepts);
 
             List<InterviewScoreDto> scores = gradedAnswers.stream()
                     .map(InterviewGradedAnswerDto::score)
@@ -65,46 +78,85 @@ public class InterviewGradingFacade {
             InterviewSessionScoreDto sessionScore = interviewScoringPolicy.aggregate(scores);
 
             save(sessionId, gradedAnswers, sessionScore);
+
+            interviewGradingMetrics.recordSessionCompleted(elapsedSince(submittedAt));
         } catch (RuntimeException e) {
-            handleGradingFailure(sessionId, e);
+            handleGradingFailure(sessionId, submittedAt, e);
         }
     }
 
     private List<InterviewGradedAnswerDto> gradeAnswers(
             long sessionId,
+            InterviewInputType inputType,
             List<InterviewAnswer> answers,
             Map<Long, InterviewQuestion> questionIdToQuestion,
             Map<Long, List<InterviewQuestionConcept>> questionIdToConcepts
     ) {
-        List<InterviewGradedAnswerDto> gradedAnswers = new ArrayList<>();
+        Map<Long, CompletableFuture<InterviewGradingResultDto>> answerIdToJudgment = requestJudgments(sessionId, inputType, answers, questionIdToQuestion, questionIdToConcepts);
+
+        return answers.stream()
+                .map(answer -> scoreAnswer(
+                        answer,
+                        answerIdToJudgment.get(answer.getId()),
+                        questionIdToConcepts.getOrDefault(answer.getQuestionId(), List.of())
+                ))
+                .toList();
+    }
+
+    private Map<Long, CompletableFuture<InterviewGradingResultDto>> requestJudgments(
+            long sessionId,
+            InterviewInputType inputType,
+            List<InterviewAnswer> answers,
+            Map<Long, InterviewQuestion> questionIdToQuestion,
+            Map<Long, List<InterviewQuestionConcept>> questionIdToConcepts
+    ) {
+        Map<Long, CompletableFuture<InterviewGradingResultDto>> answerIdToJudgment = new HashMap<>();
 
         for (InterviewAnswer answer : answers) {
+            if (!answer.isAnswered()) {
+                continue;
+            }
+
             InterviewQuestion question = questionIdToQuestion.get(answer.getQuestionId());
             List<InterviewQuestionConcept> concepts = questionIdToConcepts.getOrDefault(answer.getQuestionId(), List.of());
 
-            gradedAnswers.add(gradeAnswer(sessionId, answer, question, concepts));
+            answerIdToJudgment.put(
+                    answer.getId(),
+                    interviewGradingService.judgeAsync(InterviewGradingInputDto.of(sessionId, answer, question, concepts, inputType))
+            );
         }
 
-        return gradedAnswers;
+        return answerIdToJudgment;
     }
 
-    private InterviewGradedAnswerDto gradeAnswer(
-            long sessionId,
+    private InterviewGradedAnswerDto scoreAnswer(
             InterviewAnswer answer,
-            InterviewQuestion question,
+            CompletableFuture<InterviewGradingResultDto> judgment,
             List<InterviewQuestionConcept> concepts
     ) {
         if (!answer.isAnswered()) {
-            return InterviewGradedAnswerDto.of(answer.getId(), InterviewScoreDto.noResponse());
+            return InterviewGradedAnswerDto.noResponse(answer.getId());
         }
 
-        interviewSessionQueryService.getGradingSession(sessionId);
+        InterviewGradingResultDto result = awaitJudgment(judgment);
 
-        InterviewGradingJudgmentDto judgment = interviewGradingService.judge(
-                InterviewGradingInputDto.of(question, concepts, answer.getContent())
+        return InterviewGradedAnswerDto.of(
+                answer.getId(),
+                interviewScoringPolicy.score(result.judgment(), concepts),
+                result.respondedModel()
         );
+    }
 
-        return InterviewGradedAnswerDto.of(answer.getId(), interviewScoringPolicy.score(judgment, concepts));
+    private InterviewGradingResultDto awaitJudgment(CompletableFuture<InterviewGradingResultDto> judgment) {
+        try {
+            return judgment.join();
+        } catch (CompletionException e) {
+            if (e.getCause() instanceof RuntimeException cause) {
+                throw cause;
+            }
+
+            throw e;
+        }
     }
 
     private void save(
@@ -122,17 +174,25 @@ public class InterviewGradingFacade {
         });
     }
 
+    private Duration elapsedSince(LocalDateTime submittedAt) {
+        return Duration.between(submittedAt, LocalDateTime.now(clock));
+    }
+
     private void handleGradingFailure(
             long sessionId,
+            LocalDateTime submittedAt,
             RuntimeException cause
     ) {
         try {
             if (interviewSessionCommandService.failGradingUnlessAbandoned(sessionId)) {
                 log.error("면접 채점 실패 - sessionId: {}", sessionId, cause);
+                interviewGradingMetrics.recordSessionFailed(elapsedSince(submittedAt));
                 return;
             }
 
             log.info("취소된 면접 세션의 채점 종료 - sessionId: {}", sessionId);
+            LocalDateTime abandonedAt = interviewSessionQueryService.getEndedAt(sessionId);
+            interviewGradingMetrics.recordSessionAbandoned(Duration.between(submittedAt, abandonedAt));
         } catch (RuntimeException e) {
             log.error("면접 채점 실패 - sessionId: {}", sessionId, cause);
             log.error("면접 채점 실패 상태 전이 실패 - sessionId: {}", sessionId, e);

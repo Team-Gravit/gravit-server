@@ -44,6 +44,7 @@ description: GitHub Secrets 네이밍 규칙과 발급, 교체 절차
 | 시크릿 | dev | prod |
 |---|---|---|
 | JWT 서명 키 | `DEV_JWT_SECRET` | `PROD_JWT_SECRET` |
+| Redis 비밀번호 (앱과 compose가 함께 쓴다) | `DEV_REDIS_PASSWORD` | `PROD_REDIS_PASSWORD` |
 | DB 접속 URL | `POSTGRESQL_DEV_URL` | `POSTGRESQL_URL` |
 | 면접 음성 버킷 | `DEV_S3_INTERVIEW_AUDIO_BUCKET` | `PROD_S3_INTERVIEW_AUDIO_BUCKET` |
 | S3 액세스 키 | `DEV_S3_ACCESS_KEY` | `PROD_S3_ACCESS_KEY` |
@@ -91,8 +92,9 @@ dev와 prod는 디스코드 애플리케이션을 따로 만든다. 애플리케
 5. 배포 후 애플리케이션의 Interactions Endpoint URL에 `https://{도메인}/api/v1/discord/interactions`를 저장한다. 디스코드가 PING과 잘못된 서명을 보내 응답을 검증하므로 배포가 먼저다
 6. `디스코드 슬래시 커맨드 등록` 워크플로를 `workflow_dispatch`로 한 번 실행한다. 이후에는 `infra/discord/commands.json`이 바뀐 채 dev, main에 머지되면 자동으로 다시 등록된다
 
-7. 정기 리포트 AI 요약용으로 앱센터 서버 LiteLLM 설정의 `model_list`에 `ops-analyst` 별칭을 추가하고, LiteLLM 컨테이너 환경변수에 `GROQ_API_KEY`를 넣고 재시작한다. 형식은 `infra/litellm/config.local.yaml`과 같다
-   - Groq 키는 LiteLLM 쪽에만 둔다. 서버 설정, GitHub Secrets에는 넣지 않는다. 서버는 기존 `LITELLM_MASTER_KEY`로 별칭만 부른다
+7. 정기 리포트 AI 요약은 LiteLLM의 `ops-analyst` 별칭을 부른다. 별칭과 모델 키는 비공개 저장소 `Team-Gravit/gravit-llm-gateway`가 관리한다
+   - 별칭은 그 저장소의 `litellm_config.yaml` `model_list`에 있다. main에 머지되면 배포 워크플로가 앱센터 서버에 설정을 반영하고 LiteLLM을 다시 만든다
+   - Groq 키(`GROQ_API_KEY`)는 그 저장소의 GitHub Secrets에 둔다. 배포 때 서버 LiteLLM `.env`에 써 넣는다. 이 저장소의 GitHub Secrets와 서버 설정에는 넣지 않는다. 서버는 기존 `LITELLM_MASTER_KEY`로 별칭만 부른다
    - 별칭이 없거나 Groq 호출이 실패해도 리포트는 AI 요약 없이 나간다
 
 - 봇 토큰, 애플리케이션 id, 서버 id는 커맨드 등록 워크플로만 쓴다. CD 워크플로와 서버 설정에는 넣지 않는다

@@ -10,10 +10,10 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 public record InterviewConceptJudgmentDto(
 
         @JsonProperty(required = true)
-        @JsonPropertyDescription("핵심 개념 목록의 개념명을 그대로 쓴다")
+        @JsonPropertyDescription("핵심 개념 목록의 개념명만 그대로 쓴다. 목록 기호(-)와 묶음 제목은 붙이지 않는다")
         String name,
 
-        @JsonPropertyDescription("전달했을 때 근거가 되는 답변 원문 구간을 수정 없이 인용. 전달하지 않았으면 null")
+        @JsonPropertyDescription("전달했을 때 근거가 되는 답변 원문 구간을 수정 없이 인용. 전달하지 않았으면 빈 문자열")
         String evidence,
 
         @JsonProperty(required = true)

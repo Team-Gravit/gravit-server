@@ -13,8 +13,7 @@ spring:
 
     properties:
       hibernate:
-        format_sql: true
-        show_sql: true
+        show_sql: false
     open-in-view: false
 
   ai:
@@ -23,11 +22,11 @@ spring:
       api-key: ${LITELLM_MASTER_KEY:dummy}
       chat:
         options:
-          model: codex-terra
+          model: interview-grading
       audio:
         transcription:
           options:
-            model: gpt-transcribe
+            model: interview-transcription
             language: ko
             temperature: 0
 
@@ -35,6 +34,7 @@ spring:
     redis:
       host: gravit-redis-prod
       port: 6379
+      password: ${REDIS_PASSWORD}
 
   mail:
     host: smtp.gmail.com
@@ -142,10 +142,6 @@ token:
     storage-key-prefix: "refreshToken:"
     expire-time: 14d
 
-scheduler:
-  season:
-    rollover-cron: "0 0 0 * * MON"
-
 auth:
   cookie:
     same-site: Lax
@@ -165,6 +161,10 @@ firebase:
     path: file:/etc/gravit/firebase_service_key.json
 
 springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
   server-url: https://grav-it.inuappcenter.kr
   paths-to-exclude: /api/v1/admin/**, /api/v1/discord/**
 
