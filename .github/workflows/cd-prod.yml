@@ -85,6 +85,7 @@ jobs:
           spring.datasource.url: ${{secrets.POSTGRESQL_URL}}
           spring.datasource.username: ${{secrets.POSTGRESQL_USERNAME}}
           spring.datasource.password: ${{secrets.POSTGRESQL_PASSWORD}}
+          spring.data.redis.password: ${{secrets.PROD_REDIS_PASSWORD}}
           jwt.secret: ${{secrets.PROD_JWT_SECRET}}
 
           spring.flyway.user: ${{secrets.POSTGRESQL_USERNAME}}
@@ -151,12 +152,13 @@ jobs:
           IMAGE_TAG: ${{ github.event.inputs.image_tag || github.event.release.tag_name }}
           DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
           DOCKER_HUB_PULL_TOKEN: ${{ secrets.DOCKER_HUB_PULL_TOKEN }}
+          REDIS_PASSWORD: ${{ secrets.PROD_REDIS_PASSWORD }}
         with:
           host: ${{secrets.APPCENTER_SERVER_IP}}
           username: ${{secrets.APPCENTER_SERVER_USERNAME}}
           password: ${{secrets.APPCENTER_SERVER_PASSWORD}}
           port: ${{secrets.APPCENTER_SERVER_PORT}}
-          envs: IMAGE_TAG,DOCKER_HUB_USERNAME,DOCKER_HUB_PULL_TOKEN
+          envs: IMAGE_TAG,DOCKER_HUB_USERNAME,DOCKER_HUB_PULL_TOKEN,REDIS_PASSWORD
           script: |
             cd /home/serverking/gravit/prod
 
@@ -164,8 +166,12 @@ jobs:
             chmod 700 secret
             chmod 600 secret/*
 
+            if [ -z "$REDIS_PASSWORD" ]; then echo "PROD_REDIS_PASSWORD 시크릿이 없다. 중단."; exit 1; fi
+
             echo "DOCKER_HUB_USERNAME=$DOCKER_HUB_USERNAME" > .env
             echo "IMAGE_TAG=$IMAGE_TAG" >> .env
+            echo "REDIS_PASSWORD=$REDIS_PASSWORD" >> .env
+            chmod 600 .env
 
             # LLM 게이트웨이(litellm-gw)와 통신할 외부 네트워크. 없으면 만들어 compose 기동이 막히지 않게 한다.
             docker network inspect llm-net >/dev/null 2>&1 || docker network create llm-net
@@ -185,9 +191,6 @@ jobs:
             docker run --rm -v "$PWD/logs":/logs alpine \
               find /logs -name '*.[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].log' -mtime +7 -delete
 
-            # 인프라 서비스: compose 설정이 변경된 경우에만 재시작
-            docker-compose -f docker-compose-prod.yml up -d --no-deps gravit-redis-prod loki alloy
-
             # 앱 서버: 항상 최신 이미지로 재시작
             # 저장소를 private으로 바꿔도 받을 수 있게 읽기 전용 토큰으로 로그인한다. 공용 서버라 ~/.docker 대신 배포 디렉터리 전용 설정을 쓰고, pull이 끝나면 로그아웃해 토큰을 남기지 않는다.
             # pull이 실패하면 서버에 남은 이전 이미지로 재기동되지 않게 중단한다.
@@ -197,6 +200,11 @@ jobs:
             DOCKER_CONFIG="$DEPLOY_DOCKER_CONFIG" docker-compose -f docker-compose-prod.yml pull gravit-server-prod || PULL_EXIT=$?
             DOCKER_CONFIG="$DEPLOY_DOCKER_CONFIG" docker logout > /dev/null 2>&1 || true
             if [ "$PULL_EXIT" -ne 0 ]; then echo "이미지 pull 실패. 배포 중단."; exit 1; fi
+
+            # Redis 비밀번호가 바뀌면 이전 앱이 접속하지 못하므로, 앱 이미지를 받은 뒤에 다시 만든다.
+            # 인프라 서비스: compose 설정이 변경된 경우에만 재시작
+            docker-compose -f docker-compose-prod.yml up -d --no-deps gravit-redis-prod loki alloy
+
             docker-compose -f docker-compose-prod.yml up -d --no-deps --force-recreate gravit-server-prod
 
             # 지금 버전 외의 gravit-server 태그를 지운다. prod는 :latest를 쓰지 않으므로 남겨 두지 않는다.

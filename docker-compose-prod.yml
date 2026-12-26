@@ -36,9 +36,13 @@ services:
     logging: *default-logging
     container_name: gravit-redis-prod
     image: redis:latest
-    command: redis-server --appendonly yes --appendfsync everysec --maxmemory 384mb --maxmemory-policy noeviction
+    command: redis-server --appendonly yes --appendfsync everysec --maxmemory 384mb --maxmemory-policy noeviction --requirepass ${REDIS_PASSWORD:?REDIS_PASSWORD가 필요하다}
+    environment:
+      # 컨테이너 안의 redis-cli(healthcheck, 수동 접속)가 쓰는 비밀번호
+      - REDISCLI_AUTH=${REDIS_PASSWORD}
+    # Redis는 외부에 열지 않는다. 앱은 compose 네트워크로 붙고, PC에서 볼 때는 SSH 터널을 쓴다.
     ports:
-      - "6388:6379"
+      - "127.0.0.1:6388:6379"
     volumes:
       - ./redis_data:/data
     networks:
@@ -71,8 +75,9 @@ services:
     logging: *default-logging
     image: grafana/alloy:latest
     container_name: alloy
+    # 관리 화면은 외부에 열지 않는다. PC에서 볼 때는 SSH 터널을 쓴다.
     ports:
-      - "12345:12345"
+      - "127.0.0.1:12345:12345"
     volumes:
       - ./logs:/var/log/spring
       - ./infra/config.alloy:/etc/alloy/config.alloy:ro

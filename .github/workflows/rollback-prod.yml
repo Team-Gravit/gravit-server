@@ -60,17 +60,22 @@ jobs:
           VERSION: ${{ github.event.inputs.version }}
           DOCKER_HUB_USERNAME: ${{ secrets.DOCKER_HUB_USERNAME }}
           DOCKER_HUB_PULL_TOKEN: ${{ secrets.DOCKER_HUB_PULL_TOKEN }}
+          REDIS_PASSWORD: ${{ secrets.PROD_REDIS_PASSWORD }}
         with:
           host: ${{secrets.APPCENTER_SERVER_IP}}
           username: ${{secrets.APPCENTER_SERVER_USERNAME}}
           password: ${{secrets.APPCENTER_SERVER_PASSWORD}}
           port: ${{secrets.APPCENTER_SERVER_PORT}}
-          envs: VERSION,DOCKER_HUB_USERNAME,DOCKER_HUB_PULL_TOKEN
+          envs: VERSION,DOCKER_HUB_USERNAME,DOCKER_HUB_PULL_TOKEN,REDIS_PASSWORD
           script: |
             cd /home/serverking/gravit/prod
 
+            if [ -z "$REDIS_PASSWORD" ]; then echo "PROD_REDIS_PASSWORD 시크릿이 없다. 중단."; exit 1; fi
+
             echo "DOCKER_HUB_USERNAME=$DOCKER_HUB_USERNAME" > .env
             echo "IMAGE_TAG=$VERSION" >> .env
+            echo "REDIS_PASSWORD=$REDIS_PASSWORD" >> .env
+            chmod 600 .env
 
             # LLM 게이트웨이(litellm-gw)와 통신할 외부 네트워크. 없으면 만들어 compose 기동이 막히지 않게 한다.
             docker network inspect llm-net >/dev/null 2>&1 || docker network create llm-net
