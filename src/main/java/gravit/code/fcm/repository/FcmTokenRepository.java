@@ -19,14 +19,14 @@ public interface FcmTokenRepository extends JpaRepository<FcmToken, Long> {
     @Query("""
             SELECT t
             FROM FcmToken t
-            WHERE t.userId IN :userIds AND t.platform = 'ANDROID'
+            WHERE t.userId IN :userIds AND t.platform IN ('ANDROID', 'IOS')
     """)
-    List<FcmToken> findAndroidTokensByUserIdIn(@Param("userIds") List<Long> userIds);
+    List<FcmToken> findPushableTokensByUserIdIn(@Param("userIds") List<Long> userIds);
 
     @Query("""
             SELECT t.token
             FROM FcmToken t
-            WHERE t.platform = 'ANDROID'
+            WHERE t.platform IN ('ANDROID', 'IOS')
     """)
-    List<String> findAllAndroidTokens();
+    List<String> findAllPushableTokens();
 }

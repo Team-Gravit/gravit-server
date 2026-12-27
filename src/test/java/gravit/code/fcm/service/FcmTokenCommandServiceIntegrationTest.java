@@ -47,6 +47,18 @@ class FcmTokenCommandServiceIntegrationTest extends FcmServiceIntegrationTestBas
         }
 
         @Test
+        void iOS_기기의_토큰을_저장한다() {
+            // when
+            fcmTokenCommandService.registerFcmToken(userId, new RegisterFcmTokenRequest("device-1", "token-1", Platform.IOS));
+
+            // then
+            assertThat(fcmTokenRepository.findByDeviceId("device-1"))
+                    .get()
+                    .extracting(FcmToken::getPlatform)
+                    .isEqualTo(Platform.IOS);
+        }
+
+        @Test
         void 같은_기기에서_다시_등록하면_토큰만_갱신되고_행은_하나다() {
             // given
             fcmTokenCommandService.registerFcmToken(userId, new RegisterFcmTokenRequest("device-1", "token-old", Platform.ANDROID));
