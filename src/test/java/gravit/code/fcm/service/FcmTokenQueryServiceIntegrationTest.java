@@ -91,11 +91,11 @@ class FcmTokenQueryServiceIntegrationTest extends FcmServiceIntegrationTestBase 
         }
 
         @Test
-        void iOS_토큰은_포함되고_웹_토큰은_제외된다() {
-            // given - 웹은 푸시 미지원
+        void 플랫폼_정보가_없는_토큰은_푸시_대상에서_제외된다() {
+            // given - platform 도입 전에 등록된 토큰
             fcmTokenRepository.save(FcmToken.create(userId, "device-3", "ios-token", Platform.IOS));
             fcmTokenRepository.save(FcmToken.create(userId, "device-1", "android-token", Platform.ANDROID));
-            fcmTokenRepository.save(FcmToken.create(userId, "device-2", "web-token", Platform.WEB));
+            fcmTokenRepository.save(FcmToken.create(userId, "device-2", "legacy-token", null));
 
             // when
             Map<Long, List<String>> result = fcmTokenQueryService.getTokensByUserIds(List.of(userId));
@@ -123,10 +123,10 @@ class FcmTokenQueryServiceIntegrationTest extends FcmServiceIntegrationTestBase 
         }
 
         @Test
-        void 웹_토큰은_전체_조회에서_제외된다() {
+        void 플랫폼_정보가_없는_토큰은_전체_조회에서_제외된다() {
             // given
             fcmTokenRepository.save(FcmToken.create(userId, "device-1", "android-token", Platform.ANDROID));
-            fcmTokenRepository.save(FcmToken.create(otherUserId, "device-2", "web-token", Platform.WEB));
+            fcmTokenRepository.save(FcmToken.create(otherUserId, "device-2", "legacy-token", null));
 
             // when
             List<String> result = fcmTokenQueryService.getAllTokens();
