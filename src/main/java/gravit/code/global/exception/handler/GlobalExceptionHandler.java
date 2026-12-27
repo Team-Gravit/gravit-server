@@ -11,6 +11,7 @@ import lombok.extern.log4j.Log4j2;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -81,6 +82,15 @@ public class GlobalExceptionHandler {
         ErrorCode errorCode = INVALID_PARAMS;
 
         log.error("MethodArgumentTypeMismatchException occur with: [ {} ][ {} ]", e.getName(), e.getValue());
+
+        return handleExceptionInternal(errorCode);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse<String>> handleMessageNotReadableException(HttpMessageNotReadableException e) {
+        ErrorCode errorCode = INVALID_PARAMS;
+
+        log.warn("요청 본문을 읽을 수 없습니다 : {}", e.getMostSpecificCause().getClass().getSimpleName());
 
         return handleExceptionInternal(errorCode);
     }
