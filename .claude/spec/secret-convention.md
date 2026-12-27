@@ -55,6 +55,10 @@ description: GitHub Secrets 네이밍 규칙과 발급, 교체 절차
 | 디스코드 봇 토큰 (커맨드 등록 전용) | `DEV_DISCORD_BOT_TOKEN` | `PROD_DISCORD_BOT_TOKEN` |
 | 디스코드 애플리케이션 id (커맨드 등록 전용) | `DEV_DISCORD_APPLICATION_ID` | `PROD_DISCORD_APPLICATION_ID` |
 | 디스코드 서버(길드) id (커맨드 등록 전용) | `DEV_DISCORD_GUILD_ID` | `PROD_DISCORD_GUILD_ID` |
+| Firebase 서비스 계정 키 | `DEV_FIREBASE_SERVICE_ACCOUNT` | `FIREBASE_SERVICE_ACCOUNT` |
+
+Firebase는 공용 계정 프로젝트로 옮기는 중이라 dev만 새 프로젝트를 쓴다. prod는 안드로이드 새 버전 배포 후 새 키를 `PROD_FIREBASE_SERVICE_ACCOUNT`로 등록해 전환한다(#681).
+먼저 바꾸면 업데이트하지 않은 안드로이드 사용자의 푸시가 끊긴다.
 
 ### 아직 분리되지 않은 값
 
@@ -66,7 +70,6 @@ description: GitHub Secrets 네이밍 규칙과 발급, 교체 절차
 - 어드민 화이트리스트: `ADMIN_BOOTSTRAP_EMAILS`
 - DB 계정: `POSTGRESQL_USERNAME`, `POSTGRESQL_PASSWORD`
 - 메일: `STMP_PASSWORD`
-- Firebase: `FIREBASE_SERVICE_ACCOUNT`
 
 ### 의도적으로 공유하는 값
 
