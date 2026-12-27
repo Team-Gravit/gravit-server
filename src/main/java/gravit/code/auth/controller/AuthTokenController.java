@@ -1,8 +1,10 @@
 package gravit.code.auth.controller;
 
 import gravit.code.auth.controller.docs.AuthTokenControllerDocs;
+import gravit.code.auth.dto.request.LogoutRequest;
 import gravit.code.auth.dto.request.RefreshTokenRequest;
 import gravit.code.auth.dto.response.ReissueResponse;
+import gravit.code.auth.facade.AuthTokenFacade;
 import gravit.code.auth.service.AuthTokenService;
 import gravit.code.auth.support.RefreshTokenCookieFactory;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,8 @@ import static org.springframework.http.HttpStatus.OK;
 @RequestMapping("/api/v1/auth")
 public class AuthTokenController implements AuthTokenControllerDocs {
 
+    private final AuthTokenFacade authTokenFacade;
+
     private final AuthTokenService authTokenService;
 
     private final RefreshTokenCookieFactory refreshTokenCookieFactory;
@@ -32,27 +36,32 @@ public class AuthTokenController implements AuthTokenControllerDocs {
             @CookieValue(name = COOKIE_NAME, required = false) String cookieRefreshToken,
             @RequestBody(required = false) RefreshTokenRequest request
     ) {
-        ReissueResponse response = authTokenService.reissue(selectRefreshToken(cookieRefreshToken, request));
+        ReissueResponse response = authTokenService.reissue(
+                selectRefreshToken(cookieRefreshToken, request == null ? null : request.refreshToken())
+        );
         return ResponseEntity.status(OK).body(response);
     }
 
     private String selectRefreshToken(
             String cookieRefreshToken,
-            RefreshTokenRequest request
+            String bodyRefreshToken
     ) {
         if (cookieRefreshToken != null && !cookieRefreshToken.isBlank()) {
             return cookieRefreshToken;
         }
 
-        return request == null ? null : request.refreshToken();
+        return bodyRefreshToken;
     }
 
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(
             @CookieValue(name = COOKIE_NAME, required = false) String cookieRefreshToken,
-            @RequestBody(required = false) RefreshTokenRequest request
+            @RequestBody(required = false) LogoutRequest request
     ) {
-        authTokenService.logout(selectRefreshToken(cookieRefreshToken, request));
+        authTokenFacade.logout(
+                selectRefreshToken(cookieRefreshToken, request == null ? null : request.refreshToken()),
+                request == null ? null : request.deviceId()
+        );
 
         return ResponseEntity.status(NO_CONTENT)
                 .header(SET_COOKIE, refreshTokenCookieFactory.expire().toString())
