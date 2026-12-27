@@ -102,7 +102,7 @@ jobs:
 
       - name: 시크릿 파일 배치
         env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.DEV_FIREBASE_SERVICE_ACCOUNT }}
         run: |
           mkdir -p secret
           mv infra/secret/application-secret.yml secret/application-dev.yml
