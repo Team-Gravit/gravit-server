@@ -1,5 +1,6 @@
 package gravit.code.auth.controller.docs;
 
+import gravit.code.auth.dto.request.LogoutRequest;
 import gravit.code.auth.dto.request.RefreshTokenRequest;
 import gravit.code.auth.dto.response.ReissueResponse;
 import gravit.code.global.exception.domain.ErrorResponse;
@@ -69,11 +70,22 @@ public interface AuthTokenControllerDocs {
             summary = "로그아웃",
             description = "리프레시 토큰을 무효화하고 refreshToken 쿠키를 만료시킵니다. 인증 없이 호출할 수 있습니다.<br>"
                     + "refreshToken 쿠키가 있으면 쿠키를 우선 사용하고, 없으면 body의 refreshToken을 사용합니다. 웹은 <code>credentials: 'include'</code>로 호출하고 body를 비워도 됩니다.<br>"
+                    + "앱은 body에 <code>deviceId</code>를 함께 보내면 이 기기의 푸시 토큰도 삭제됩니다. 쿠키를 쓰면 deviceId만 보내도 됩니다. 다시 로그인하면 푸시 토큰을 다시 등록해야 합니다.<br>"
                     + "토큰이 없거나 만료, 위조된 경우에도 항상 204와 만료 쿠키를 응답합니다."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "✅ 로그아웃 성공",
                     headers = @Header(name = "Set-Cookie", schema = @Schema(type = "string"), description = "refreshToken=; Path=/api/v1/auth; Max-Age=0; Secure; HttpOnly; SameSite=...")
+            ),
+            @ApiResponse(responseCode = "400", description = "🚨 요청 본문을 읽을 수 없음",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            examples = {
+                                    @ExampleObject(
+                                            name = "잘못된 JSON 본문",
+                                            value = "{\"error\" : \"GLOBAL_4001\", \"message\" : \"유효성 검사 실패\"}"
+                                    )
+                            },
+                            schema = @Schema(implementation = ErrorResponse.class))
             ),
             @ApiResponse(responseCode = "500", description = "🚨 예기치 못한 예외 발생",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -89,6 +101,6 @@ public interface AuthTokenControllerDocs {
     @PostMapping("/logout")
     ResponseEntity<Void> logout(
             @Parameter(hidden = true) @CookieValue(name = COOKIE_NAME, required = false) String cookieRefreshToken,
-            @RequestBody(required = false) RefreshTokenRequest request
+            @RequestBody(required = false) LogoutRequest request
     );
 }

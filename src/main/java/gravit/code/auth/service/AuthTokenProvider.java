@@ -90,6 +90,11 @@ public class AuthTokenProvider {
                 .ifPresent(client -> refreshTokenStore.delete(userId, client));
     }
 
+    public Optional<Long> findRefreshTokenUserId(String token) {
+        return parseClient(token)
+                .map(client -> parseUserId(token));
+    }
+
     public void deleteAllRefreshTokens(long userId) {
         refreshTokenStore.deleteAll(userId);
     }
