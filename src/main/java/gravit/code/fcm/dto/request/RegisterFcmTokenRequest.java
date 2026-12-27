@@ -21,7 +21,7 @@ public record RegisterFcmTokenRequest(
         String fcmToken,
 
         @Schema(
-                description = "디바이스 플랫폼 (웹은 푸시 미지원, ANDROID 토큰에만 푸시 발송)",
+                description = "디바이스 플랫폼 (ANDROID, IOS, WEB). 웹은 푸시 미지원이라 ANDROID, IOS 토큰에만 푸시 발송",
                 example = "ANDROID"
         )
         @NotNull(message = "플랫폼이 비어있습니다.")

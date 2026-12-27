@@ -91,8 +91,9 @@ class FcmTokenQueryServiceIntegrationTest extends FcmServiceIntegrationTestBase 
         }
 
         @Test
-        void 웹_토큰은_푸시_대상에서_제외된다() {
+        void iOS_토큰은_포함되고_웹_토큰은_제외된다() {
             // given - 웹은 푸시 미지원
+            fcmTokenRepository.save(FcmToken.create(userId, "device-3", "ios-token", Platform.IOS));
             fcmTokenRepository.save(FcmToken.create(userId, "device-1", "android-token", Platform.ANDROID));
             fcmTokenRepository.save(FcmToken.create(userId, "device-2", "web-token", Platform.WEB));
 
@@ -100,7 +101,7 @@ class FcmTokenQueryServiceIntegrationTest extends FcmServiceIntegrationTestBase 
             Map<Long, List<String>> result = fcmTokenQueryService.getTokensByUserIds(List.of(userId));
 
             // then
-            assertThat(result.get(userId)).containsExactly("android-token");
+            assertThat(result.get(userId)).containsExactlyInAnyOrder("android-token", "ios-token");
         }
     }
 
@@ -109,10 +110,10 @@ class FcmTokenQueryServiceIntegrationTest extends FcmServiceIntegrationTestBase 
     class GetAllTokens {
 
         @Test
-        void 모든_안드로이드_디바이스_토큰을_반환한다() {
+        void 안드로이드와_iOS_디바이스_토큰을_모두_반환한다() {
             // given
             fcmTokenRepository.save(FcmToken.create(userId, "device-1", "token-1", Platform.ANDROID));
-            fcmTokenRepository.save(FcmToken.create(otherUserId, "device-2", "token-2", Platform.ANDROID));
+            fcmTokenRepository.save(FcmToken.create(otherUserId, "device-2", "token-2", Platform.IOS));
 
             // when
             List<String> result = fcmTokenQueryService.getAllTokens();
