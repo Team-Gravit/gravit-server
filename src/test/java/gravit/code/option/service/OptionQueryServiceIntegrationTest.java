@@ -10,7 +10,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -25,6 +27,9 @@ class OptionQueryServiceIntegrationTest {
 
     @Autowired
     private OptionRepository optionRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Nested
     @DisplayName("문제 목록의 선지를 조회할 때")
@@ -69,6 +74,25 @@ class OptionQueryServiceIntegrationTest {
                 softly.assertThat(result.get(1L)).hasSize(1);
                 softly.assertThat(result.get(2L)).hasSize(2);
             });
+        }
+
+        @Test
+        void 선지가_수정되어도_문제_안_선지를_id_순서로_반환한다() {
+            // given
+            long problemId = 1L;
+            List<Long> optionIds = new ArrayList<>();
+            for (int i = 1; i <= 4; i++) {
+                optionIds.add(optionRepository.save(Option.create("선지 " + i, "해설 " + i, i == 1, problemId)).getId());
+            }
+            jdbcTemplate.update("UPDATE \"option\" SET content = '수정된 선지 1' WHERE id = ?", optionIds.get(0));
+            jdbcTemplate.update("UPDATE \"option\" SET content = '수정된 선지 2' WHERE id = ?", optionIds.get(1));
+            ProblemDetailResponse objective = new ProblemDetailResponse(problemId, ProblemType.OBJECTIVE, "다음 중 고르시오.", "문제", false);
+
+            // when
+            Map<Long, List<OptionResponse>> result = optionQueryService.getOptionsInProblem(List.of(objective));
+
+            // then
+            assertThat(result.get(problemId)).extracting(OptionResponse::optionId).containsExactlyElementsOf(optionIds);
         }
 
         @Test
