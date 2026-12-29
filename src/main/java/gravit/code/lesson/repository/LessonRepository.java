@@ -14,6 +14,8 @@ import java.util.Optional;
 
 public interface LessonRepository extends JpaRepository<Lesson, Long> {
 
+    boolean existsByContentKey(String contentKey);
+
     Page<Lesson> findByUnitId(
             long unitId,
             Pageable pageable

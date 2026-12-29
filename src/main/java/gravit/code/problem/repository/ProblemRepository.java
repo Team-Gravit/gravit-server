@@ -20,6 +20,8 @@ public interface ProblemRepository extends JpaRepository<Problem, Long> {
 
     boolean existsProblemById(long id);
 
+    boolean existsByContentKeyIn(List<String> contentKeys);
+
     Page<Problem> findByLessonId(
             long lessonId,
             Pageable pageable

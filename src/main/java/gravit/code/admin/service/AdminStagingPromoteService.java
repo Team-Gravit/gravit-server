@@ -28,9 +28,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static gravit.code.global.exception.domain.CustomErrorCode.STAGING_INVALID_STRUCTURE;
@@ -85,6 +88,9 @@ public class AdminStagingPromoteService {
         List<AnswerStaging> answerStagings = answerStagingRepository.findByLabelOrderById(label);
 
         validateStructure(problemStagings, optionStagings, answerStagings);
+        validateContentKeys(lessonStaging, problemStagings);
+        validateSeqs(optionStagings, OptionStaging::getProblemId, OptionStaging::getSeq);
+        validateSeqs(answerStagings, AnswerStaging::getProblemId, AnswerStaging::getSeq);
 
         Lesson prodLesson = lessonRepository.save(Lesson.create(lessonStaging.getTitle(), lessonStaging.getUnitId(), lessonStaging.getContentKey()));
 
@@ -174,6 +180,56 @@ public class AdminStagingPromoteService {
                 if (problemAnswers.size() != 1) {
                     throw new RestApiException(STAGING_INVALID_STRUCTURE);
                 }
+            }
+        }
+    }
+
+    private void validateContentKeys(
+            LessonStaging lesson,
+            List<ProblemStaging> problems
+    ) {
+        if (lesson.getContentKey() != null && lessonRepository.existsByContentKey(lesson.getContentKey())) {
+            throw new RestApiException(STAGING_INVALID_STRUCTURE);
+        }
+
+        List<String> problemKeys = problems.stream()
+                .map(ProblemStaging::getContentKey)
+                .filter(Objects::nonNull)
+                .toList();
+
+        if (new HashSet<>(problemKeys).size() != problemKeys.size()) {
+            throw new RestApiException(STAGING_INVALID_STRUCTURE);
+        }
+
+        if (!problemKeys.isEmpty() && problemRepository.existsByContentKeyIn(problemKeys)) {
+            throw new RestApiException(STAGING_INVALID_STRUCTURE);
+        }
+    }
+
+    private <T> void validateSeqs(
+            List<T> items,
+            Function<T, Long> problemIdOf,
+            Function<T, Short> seqOf
+    ) {
+        Map<Long, List<T>> problemIdToItems = items.stream()
+                .collect(Collectors.groupingBy(problemIdOf));
+
+        for (List<T> problemItems : problemIdToItems.values()) {
+            List<Short> seqs = problemItems.stream()
+                    .map(seqOf)
+                    .filter(Objects::nonNull)
+                    .toList();
+
+            if (seqs.isEmpty()) {
+                continue;
+            }
+
+            boolean allFilled = seqs.size() == problemItems.size();
+            boolean allPositive = seqs.stream().allMatch(seq -> seq > 0);
+            boolean distinct = new HashSet<>(seqs).size() == seqs.size();
+
+            if (!allFilled || !allPositive || !distinct) {
+                throw new RestApiException(STAGING_INVALID_STRUCTURE);
             }
         }
     }
