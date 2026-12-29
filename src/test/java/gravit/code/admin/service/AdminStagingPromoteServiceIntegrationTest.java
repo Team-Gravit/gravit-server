@@ -2,7 +2,11 @@ package gravit.code.admin.service;
 
 import gravit.code.admin.domain.audit.AuditAction;
 import gravit.code.admin.domain.audit.AuditLog;
+import gravit.code.admin.domain.staging.AnswerStaging;
 import gravit.code.admin.domain.staging.LabelStatus;
+import gravit.code.admin.domain.staging.LessonStaging;
+import gravit.code.admin.domain.staging.OptionStaging;
+import gravit.code.admin.domain.staging.ProblemStaging;
 import gravit.code.admin.fixture.StagingFixture;
 import gravit.code.admin.repository.AnswerStagingRepository;
 import gravit.code.admin.repository.AuditLogRepository;
@@ -10,11 +14,13 @@ import gravit.code.admin.repository.LessonStagingRepository;
 import gravit.code.admin.repository.OptionStagingRepository;
 import gravit.code.admin.repository.ProblemStagingRepository;
 import gravit.code.admin.repository.StagingLabelRepository;
+import gravit.code.answer.domain.Answer;
 import gravit.code.answer.repository.AnswerRepository;
 import gravit.code.global.exception.domain.CustomErrorCode;
 import gravit.code.global.exception.domain.RestApiException;
 import gravit.code.lesson.domain.Lesson;
 import gravit.code.lesson.repository.LessonRepository;
+import gravit.code.option.domain.Option;
 import gravit.code.option.repository.OptionRepository;
 import gravit.code.problem.domain.Problem;
 import gravit.code.problem.domain.ProblemType;
@@ -23,6 +29,7 @@ import gravit.code.support.TCSpringBootTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.Set;
@@ -117,6 +124,39 @@ class AdminStagingPromoteServiceIntegrationTest {
         assertThat(logs).hasSize(1);
         assertThat(logs.get(0).getAction()).isEqualTo(AuditAction.STAGING_PROMOTE);
         assertThat(logs.get(0).getTargetId()).isEqualTo(LABEL);
+    }
+
+    @Test
+    @DisplayName("promote: staging의 content_key, seq를 본 테이블로 그대로 복사")
+    void promote_copiesContentKeyAndSeq() {
+        persistValidLabel(LABEL);
+        LessonStaging lessonStaging = lessonStagingRepository.findByLabel(LABEL).orElseThrow();
+        ReflectionTestUtils.setField(lessonStaging, "contentKey", "network-u05-l9001");
+        lessonStagingRepository.save(lessonStaging);
+        for (ProblemStaging problemStaging : problemStagingRepository.findByLabelOrderById(LABEL)) {
+            ReflectionTestUtils.setField(problemStaging, "contentKey", "network-u05-p" + problemStaging.getId());
+            problemStagingRepository.save(problemStaging);
+        }
+        for (OptionStaging optionStaging : optionStagingRepository.findByLabelOrderById(LABEL)) {
+            ReflectionTestUtils.setField(optionStaging, "seq", (short) (optionStaging.getId() % 4 + 1));
+            optionStagingRepository.save(optionStaging);
+        }
+        for (AnswerStaging answerStaging : answerStagingRepository.findByLabelOrderById(LABEL)) {
+            ReflectionTestUtils.setField(answerStaging, "seq", (short) 1);
+            answerStagingRepository.save(answerStaging);
+        }
+
+        adminStagingPromoteService.promote(ADMIN_ID, LABEL, LabelStatus.COMPLETED);
+
+        assertSoftly(softly -> {
+            softly.assertThat(lessonRepository.findAll().get(0).getContentKey()).isEqualTo("network-u05-l9001");
+            softly.assertThat(problemRepository.findAll()).extracting(Problem::getContentKey)
+                    .containsExactlyInAnyOrder("network-u05-p20", "network-u05-p21", "network-u05-p22",
+                            "network-u05-p23", "network-u05-p24", "network-u05-p25");
+            softly.assertThat(optionRepository.findAll()).extracting(Option::getSeq)
+                    .containsOnly((short) 1, (short) 2, (short) 3, (short) 4);
+            softly.assertThat(answerRepository.findAll()).extracting(Answer::getSeq).containsOnly((short) 1);
+        });
     }
 
     @Test

@@ -86,7 +86,7 @@ public class AdminStagingPromoteService {
 
         validateStructure(problemStagings, optionStagings, answerStagings);
 
-        Lesson prodLesson = lessonRepository.save(Lesson.create(lessonStaging.getTitle(), lessonStaging.getUnitId()));
+        Lesson prodLesson = lessonRepository.save(Lesson.create(lessonStaging.getTitle(), lessonStaging.getUnitId(), lessonStaging.getContentKey()));
 
         Map<Long, Long> stagingProblemIdToProblemId = new HashMap<>();
         for (ProblemStaging problemStaging : problemStagings) {
@@ -94,7 +94,8 @@ public class AdminStagingPromoteService {
                     problemStaging.getProblemType(),
                     problemStaging.getInstruction(),
                     problemStaging.getContent(),
-                    prodLesson.getId()));
+                    prodLesson.getId(),
+                    problemStaging.getContentKey()));
             stagingProblemIdToProblemId.put(problemStaging.getId(), prodProblem.getId());
         }
 
@@ -104,7 +105,8 @@ public class AdminStagingPromoteService {
                     optionStaging.getContent(),
                     optionStaging.getExplanation(),
                     optionStaging.isAnswer(),
-                    prodProblemId));
+                    prodProblemId,
+                    optionStaging.getSeq()));
         }
 
         for (AnswerStaging answerStaging : answerStagings) {
@@ -112,7 +114,8 @@ public class AdminStagingPromoteService {
             answerRepository.save(Answer.create(
                     answerStaging.getContent(),
                     answerStaging.getExplanation(),
-                    prodProblemId));
+                    prodProblemId,
+                    answerStaging.getSeq()));
         }
 
         stagingLabel.complete();

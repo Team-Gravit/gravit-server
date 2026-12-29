@@ -30,6 +30,9 @@ public class AnswerStaging {
     @Column(name = "label", nullable = false)
     private String label;
 
+    @Column(name = "seq")
+    private Short seq;
+
     @Builder(access = AccessLevel.PRIVATE)
     private AnswerStaging(
             Long id,
