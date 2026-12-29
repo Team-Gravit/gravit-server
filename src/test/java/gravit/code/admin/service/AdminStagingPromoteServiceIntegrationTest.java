@@ -141,7 +141,7 @@ class AdminStagingPromoteServiceIntegrationTest {
             optionStagingRepository.save(optionStaging);
         }
         for (AnswerStaging answerStaging : answerStagingRepository.findByLabelOrderById(label)) {
-            ReflectionTestUtils.setField(answerStaging, "seq", (short) 1);
+            ReflectionTestUtils.setField(answerStaging, "seq", (short) (answerStaging.getId() - 198));
             answerStagingRepository.save(answerStaging);
         }
     }
@@ -174,12 +174,15 @@ class AdminStagingPromoteServiceIntegrationTest {
             // then
             assertSoftly(softly -> {
                 softly.assertThat(lessonRepository.findAll().get(0).getContentKey()).isEqualTo("network-u05-l9001");
-                softly.assertThat(problemRepository.findAll()).extracting(Problem::getContentKey)
-                        .containsExactlyInAnyOrder("network-u05-p20", "network-u05-p21", "network-u05-p22",
-                                "network-u05-p23", "network-u05-p24", "network-u05-p25");
-                softly.assertThat(optionRepository.findAll()).extracting(Option::getSeq)
-                        .containsOnly((short) 1, (short) 2, (short) 3, (short) 4);
-                softly.assertThat(answerRepository.findAll()).extracting(Answer::getSeq).containsOnly((short) 1);
+                softly.assertThat(problemRepository.findAll())
+                        .hasSize(6)
+                        .allMatch(p -> p.getContentKey().equals("network-u05-p" + p.getContent().replace("내용 ", "")));
+                softly.assertThat(optionRepository.findAll())
+                        .hasSize(16)
+                        .allMatch(o -> o.getSeq() == Long.parseLong(o.getContent().replace("옵션 ", "")) % 4 + 1);
+                softly.assertThat(answerRepository.findAll())
+                        .hasSize(2)
+                        .allMatch(a -> a.getSeq() == Long.parseLong(a.getContent().replace("정답 ", "")) - 198);
             });
         }
 
