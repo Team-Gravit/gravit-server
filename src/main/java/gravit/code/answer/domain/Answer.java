@@ -28,15 +28,20 @@ public class Answer {
     @Column(name = "problem_id")
     private long problemId;
 
+    @Column(name = "seq", updatable = false)
+    private Short seq;
+
     @Builder(access = AccessLevel.PRIVATE)
     private Answer(
             String content,
             String explanation,
-            long problemId
+            long problemId,
+            Short seq
     ) {
         this.content = content;
         this.explanation = explanation;
         this.problemId = problemId;
+        this.seq = seq;
     }
 
     public static Answer create(
@@ -48,6 +53,20 @@ public class Answer {
                 .content(content)
                 .explanation(explanation)
                 .problemId(problemId)
+                .build();
+    }
+
+    public static Answer create(
+            String content,
+            String explanation,
+            long problemId,
+            Short seq
+    ){
+        return Answer.builder()
+                .content(content)
+                .explanation(explanation)
+                .problemId(problemId)
+                .seq(seq)
                 .build();
     }
 

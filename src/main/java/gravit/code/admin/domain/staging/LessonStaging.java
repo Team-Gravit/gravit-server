@@ -27,6 +27,9 @@ public class LessonStaging {
     @Column(name = "label", nullable = false)
     private String label;
 
+    @Column(name = "content_key", length = 64)
+    private String contentKey;
+
     @Builder(access = AccessLevel.PRIVATE)
     private LessonStaging(
             Long id,

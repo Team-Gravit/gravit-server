@@ -31,17 +31,22 @@ public class Option {
     @Column(name = "problem_id", nullable = false)
     private long problemId;
 
+    @Column(name = "seq", updatable = false)
+    private Short seq;
+
     @Builder(access = AccessLevel.PRIVATE)
     private Option(
             String content,
             String explanation,
             boolean isAnswer,
-            long problemId
+            long problemId,
+            Short seq
     ) {
         this.content = content;
         this.explanation = explanation;
         this.isAnswer = isAnswer;
         this.problemId = problemId;
+        this.seq = seq;
     }
 
     public static Option create(
@@ -55,6 +60,22 @@ public class Option {
                 .explanation(explanation)
                 .isAnswer(isAnswer)
                 .problemId(problemId)
+                .build();
+    }
+
+    public static Option create(
+            String content,
+            String explanation,
+            boolean isAnswer,
+            long problemId,
+            Short seq
+    ) {
+        return Option.builder()
+                .content(content)
+                .explanation(explanation)
+                .isAnswer(isAnswer)
+                .problemId(problemId)
+                .seq(seq)
                 .build();
     }
 

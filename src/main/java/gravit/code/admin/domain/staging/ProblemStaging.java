@@ -37,6 +37,9 @@ public class ProblemStaging {
     @Column(name = "label", nullable = false)
     private String label;
 
+    @Column(name = "content_key", length = 64)
+    private String contentKey;
+
     @Builder(access = AccessLevel.PRIVATE)
     private ProblemStaging(
             Long id,

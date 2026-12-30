@@ -25,13 +25,18 @@ public class Lesson {
     @Column(name = "unit_id", nullable = false)
     private long unitId;
 
+    @Column(name = "content_key", length = 64, updatable = false)
+    private String contentKey;
+
     @Builder(access = AccessLevel.PRIVATE)
     private Lesson(
             String title,
-            long unitId
+            long unitId,
+            String contentKey
     ) {
         this.title = title;
         this.unitId = unitId;
+        this.contentKey = contentKey;
     }
 
     public static Lesson create(
@@ -41,6 +46,18 @@ public class Lesson {
         return Lesson.builder()
                 .title(title)
                 .unitId(unitId)
+                .build();
+    }
+
+    public static Lesson create(
+            String title,
+            long unitId,
+            String contentKey
+    ) {
+        return Lesson.builder()
+                .title(title)
+                .unitId(unitId)
+                .contentKey(contentKey)
                 .build();
     }
 

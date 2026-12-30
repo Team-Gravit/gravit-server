@@ -33,6 +33,9 @@ public class OptionStaging {
     @Column(name = "label", nullable = false)
     private String label;
 
+    @Column(name = "seq")
+    private Short seq;
+
     @Builder(access = AccessLevel.PRIVATE)
     private OptionStaging(
             Long id,
